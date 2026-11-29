@@ -25,13 +25,14 @@ export interface CredencialSesionResponse {
 }
 
 /**
- * Identidad y rol devueltos por GET /api/usuarios/yo (RF-CA-07, docs/gestion-permisos.md §5).
- * `nombre` y `rol` están comprobados; `id` y `correo` se leen de forma opcional si el servidor los incluye.
+ * Identidad y rol devueltos por GET /api/usuarios/yo (RF-CA-07, docs/contrato-api-frontend.md §2).
+ * `id`, `nombre`, `correo` y `rol` están confirmados; `id` se valida para acciones de propietario
+ * y restricciones sobre el propio usuario.
  */
 export interface UsuarioAutenticado {
-  readonly id?: string
+  readonly id: string
   readonly nombre: string
-  readonly correo?: string
+  readonly correo: string
   readonly rol: RolUsuario
 }
 
@@ -69,19 +70,12 @@ export interface ErrorLoginClasificado {
 }
 
 /**
- * Contratos de entrada/salida de autenticación cuyos esquemas JSON exactos
- * siguen pendientes de confirmación contra los Controllers/Models actuales del backend:
- *
- * 1. POST /api/usuarios (registro): confirmar claves exactas (`nombre`, `correo`, `contraseña`/`contrasena`).
- * 2. GET /activar?token=... y POST /activar/reenviar: confirmar ruta exacta en API para no colisionar con la vista `/activar`.
- * 3. PUT /api/usuarios/yo/contrasena: confirmar nombres de campos para contraseña actual y nueva.
- * 4. POST /api/recuperacion-contrasena y POST /api/recuperacion-contrasena/cambio: confirmar campos de solicitud y canje de código.
+ * Decisiones de transporte de autenticación aún pendientes de acordar antes del bloque 02:
+ * - GET /activar?token=... y POST /activar/reenviar: acordar estrategia de proxy/CORS y URL pública
+ *   del enlace de activación para no colisionar con la ruta de pantalla `/activar`.
  */
 export type ContratoAutenticacionPendiente =
-  | 'POST /api/usuarios (request/response)'
-  | 'GET /activar y POST /activar/reenviar (ruta y DTO)'
-  | 'PUT /api/usuarios/yo/contrasena (request body)'
-  | 'POST /api/recuperacion-contrasena y /cambio (request body)'
+  | 'GET /activar y POST /activar/reenviar (transporte proxy/CORS y URL pública)'
 
 const ISO_8601_WITH_TZ_REGEX =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(Z|[+-](\d{2}):(\d{2}))$/
@@ -155,26 +149,44 @@ export function validarCredencialSesion(data: unknown): CredencialSesionResponse
   return { token, vencimiento }
 }
 
+export function esIdentificadorUsuarioValido(valor: unknown): valor is string {
+  if (typeof valor !== 'string') {
+    return false
+  }
+  const trimmed = valor.trim()
+  if (!trimmed) {
+    return false
+  }
+  // Rechaza Guid.Empty ("00000000-0000-0000-0000-000000000000") según docs/contrato-negocio.md
+  return !/^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(trimmed)
+}
+
 export function validarUsuarioAutenticado(data: unknown): UsuarioAutenticado {
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('La respuesta de identidad del usuario no es un objeto válido.')
   }
   const record = data as Record<string, unknown>
+  if (!esIdentificadorUsuarioValido(record.id)) {
+    throw new Error('La respuesta de /api/usuarios/yo no contiene un identificador de usuario válido.')
+  }
+  const id = record.id.trim()
   const nombre = typeof record.nombre === 'string' ? record.nombre.trim() : ''
   if (!nombre) {
     throw new Error('La respuesta de /api/usuarios/yo no contiene un nombre válido.')
+  }
+  const correo = typeof record.correo === 'string' ? record.correo.trim() : ''
+  if (!correo) {
+    throw new Error('La respuesta de /api/usuarios/yo no contiene un correo válido.')
   }
   if (!esRolUsuario(record.rol)) {
     throw new Error('La respuesta de /api/usuarios/yo no contiene un rol válido.')
   }
 
   return {
+    id,
     nombre,
+    correo,
     rol: record.rol,
-    ...(typeof record.id === 'string' && record.id.trim() !== '' ? { id: record.id.trim() } : {}),
-    ...(typeof record.correo === 'string' && record.correo.trim() !== ''
-      ? { correo: record.correo.trim() }
-      : {}),
   }
 }
 

@@ -78,6 +78,9 @@ export async function iniciarSesion(
   credenciales: IniciarSesionRequest,
   options: SessionOperationOptions = {}
 ): Promise<UsuarioAutenticado> {
+  sessionEpoch += 1
+  const loginEpoch = sessionEpoch
+
   const credencialRaw = await httpRequest<unknown>('/api/sesiones', {
     method: 'POST',
     auth: false,
@@ -89,6 +92,14 @@ export async function iniciarSesion(
     config: options.config,
     signal: options.signal,
   })
+
+  if (sessionEpoch !== loginEpoch) {
+    throw new ApiError({
+      kind: 'aborted',
+      status: null,
+      message: 'El intento de inicio de sesión fue reemplazado por una operación más reciente.',
+    })
+  }
 
   return establecerSesion(credencialRaw, options)
 }
