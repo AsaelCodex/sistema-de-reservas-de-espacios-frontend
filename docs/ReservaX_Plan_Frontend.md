@@ -204,4 +204,3 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 ## Próximo paso concreto
 
 Publicar la rama `feature/frontend-navigation` y abrir su PR; después de fusionarlo en `main`, actualizar `main` e iniciar el bloque 02 (`feature/frontend-registration`) resolviendo la estrategia de transporte y URL pública para `/activar`.
-
