@@ -16,7 +16,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 
 | Bloque | Rama propuesta | Resultado | Dependencia | Estado |
 |---|---|---|---|---|
-| 01 | `feature/frontend-navigation` | Navegación, layout y contratos consolidados | Login integrado | Implementado, pendiente de revisión |
+| 01 | `feature/frontend-navigation` | Navegación, layout y contratos consolidados | Login integrado | Validado |
 | 02 | `feature/frontend-registration` | Registro, activación y reenvío | 01 y decisión de ruta de activación | Pendiente |
 | 03 | `feature/frontend-password-recovery` | Recuperación y canje de código | 01 | Pendiente |
 | 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 | Pendiente |
@@ -34,7 +34,7 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## 01. Navegación y contratos
 
-**Estado:** Implementado, pendiente de revisión.
+**Estado:** Validado.
 
 - Sustituir la vista protegida mínima por un layout sencillo con navegación, identidad y logout. Mantener los componentes accesibles y adaptables.
 - Declarar rutas públicas, autenticadas y administrativas. Incluir una vista de ruta inexistente y una de acceso denegado. La autorización efectiva sigue en la API.
@@ -43,6 +43,15 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 - Conservar el router actual si satisface navegación, enlaces y retroceso. Una migración de router requiere una necesidad concreta y no es condición del plan.
 
 **Aceptación:** acceso directo y navegación atrás/adelante funcionan; un Estándar no entra a rutas administrativas; 401 limpia la sesión; 403 conserva la sesión; al cambiar o cerrar sesión desaparecen los datos del usuario anterior. En producción, configurar fallback de rutas SPA sin absorber rutas API.
+
+**Verificaciones ejecutadas:**
+- `npm test` (26 pruebas aprobadas en 4 suites: cliente HTTP, configuración de entorno, gestión y concurrencia de sesión en memoria, y resolución de rutas/roles), `npm run lint` (0 errores) y `npm run build` (`tsc -b && vite build` exitoso).
+- Verificación en navegador (Chrome) contra la API .NET real (`http://localhost:5137` a través del proxy de Vite en `http://localhost:5173`): redirección sin sesión a `/login`, rutas de bloques futuros identificadas como pendientes (`Bloque 02` a `Bloque 13`), navegación diferenciada para Estándar y Administrador, vista 403 de acceso denegado conservando la sesión activa, vista 404 para ruta inexistente, sincronización con atrás/adelante (`popstate`), limpieza de identidad tras logout y cambio de usuario, navegación por teclado y vista móvil (`375x667`) sin desbordamiento horizontal.
+
+**Limitaciones conocidas:**
+- La sesión vive exclusivamente en memoria: recargar la pestaña (`F5`) o escribir una URL directamente provocando una recarga completa del documento reinicia la memoria del navegador y exige autenticarse de nuevo.
+- Un token emitido por `POST /api/sesiones` cuyo intento es reemplazado en cliente antes de completar `GET /api/usuarios/yo` se descarta de la memoria del navegador sin invocar `DELETE /api/sesiones`.
+- El transporte de `/activar` y `/activar/reenviar` (rutas en la raíz del servidor) permanece pendiente de definir (proxy dedicado o CORS) y de acordar la URL pública del enlace de correo antes de implementar el bloque 02.
 
 ## 02. Registro y activación
 
@@ -194,4 +203,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Revisar y cerrar el bloque 01 (`feature/frontend-navigation`), validando la navegación, el layout autenticado, las vistas de acceso denegado y ruta inexistente contra la API .NET local y fusionando su PR en `main` antes de abrir el bloque 02.
+Publicar la rama `feature/frontend-navigation` y abrir su PR; después de fusionarlo en `main`, actualizar `main` e iniciar el bloque 02 (`feature/frontend-registration`) resolviendo la estrategia de transporte y URL pública para `/activar`.
