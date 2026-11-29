@@ -14,25 +14,27 @@ Pendiente: completar acceso de usuarios, navegación funcional, permisos, reserv
 
 Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actualizado una vez fusionado el bloque anterior. Si el PR de login sigue abierto, terminar su revisión antes de crear ramas dependientes desde `main`.
 
-| Bloque | Rama propuesta | Resultado | Dependencia |
-|---|---|---|---|
-| 01 | `feature/frontend-navigation` | Navegación, layout y contratos consolidados | Login integrado |
-| 02 | `feature/frontend-registration` | Registro, activación y reenvío | 01 y decisión de ruta de activación |
-| 03 | `feature/frontend-password-recovery` | Recuperación y canje de código | 01 |
-| 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 |
-| 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 |
-| 06 | `feature/frontend-reservations` | Crear, consultar y cancelar reservas propias | 05 para el recorrido de permiso concedido |
-| 07 | `feature/frontend-reservations-admin` | Gestión de estados de reservas por administrador | 06 |
-| 08 | `feature/frontend-weather` | Evaluación climática de una reserva | 06 |
-| 09 | `feature/frontend-documents` | Subida, listado, descarga y eliminación | 01 y extensión del cliente HTTP |
-| 10 | `feature/frontend-notifications` | Bandeja y preferencia de correo | 04, 05 y 07 para eventos reales |
-| 11 | `feature/frontend-users-admin` | Usuarios, roles, estado y acción de recuperación | 01; limitación de RF-CA-13 explícita |
-| 12 | `feature/frontend-mail-queue` | Consulta administrativa de correos | 01 y datos de 02/03/10 |
-| 13 | `feature/frontend-reports` | Reportes Core y negocio con fechas | 05 y 07 para datos verificables |
+| Bloque | Rama propuesta | Resultado | Dependencia | Estado |
+|---|---|---|---|---|
+| 01 | `feature/frontend-navigation` | Navegación, layout y contratos consolidados | Login integrado | Implementado, pendiente de revisión |
+| 02 | `feature/frontend-registration` | Registro, activación y reenvío | 01 y decisión de ruta de activación | Pendiente |
+| 03 | `feature/frontend-password-recovery` | Recuperación y canje de código | 01 | Pendiente |
+| 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 | Pendiente |
+| 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 | Pendiente |
+| 06 | `feature/frontend-reservations` | Crear, consultar y cancelar reservas propias | 05 para el recorrido de permiso concedido | Pendiente |
+| 07 | `feature/frontend-reservations-admin` | Gestión de estados de reservas por administrador | 06 | Pendiente |
+| 08 | `feature/frontend-weather` | Evaluación climática de una reserva | 06 | Pendiente |
+| 09 | `feature/frontend-documents` | Subida, listado, descarga y eliminación | 01 y extensión del cliente HTTP | Pendiente |
+| 10 | `feature/frontend-notifications` | Bandeja y preferencia de correo | 04, 05 y 07 para eventos reales | Pendiente |
+| 11 | `feature/frontend-users-admin` | Usuarios, roles, estado y acción de recuperación | 01; limitación de RF-CA-13 explícita | Pendiente |
+| 12 | `feature/frontend-mail-queue` | Consulta administrativa de correos | 01 y datos de 02/03/10 | Pendiente |
+| 13 | `feature/frontend-reports` | Reportes Core y negocio con fechas | 05 y 07 para datos verificables | Pendiente |
 
 Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completos y revisables; no exige construir primero todo el diseño visual ni generar carpetas vacías para todos los módulos.
 
 ## 01. Navegación y contratos
+
+**Estado:** Implementado, pendiente de revisión.
 
 - Sustituir la vista protegida mínima por un layout sencillo con navegación, identidad y logout. Mantener los componentes accesibles y adaptables.
 - Declarar rutas públicas, autenticadas y administrativas. Incluir una vista de ruta inexistente y una de acceso denegado. La autorización efectiva sigue en la API.
@@ -192,4 +194,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Confirmar la fusión del PR de login, actualizar `main` y abrir `feature/frontend-navigation`. Entregar únicamente bloque 01 con contratos vigentes y navegación mínima. Después iniciar registro/activación con la estrategia de URL resuelta; evitar pedir al agente implementar el plan completo en una sola ejecución.
+Revisar y cerrar el bloque 01 (`feature/frontend-navigation`), validando la navegación, el layout autenticado, las vistas de acceso denegado y ruta inexistente contra la API .NET local y fusionando su PR en `main` antes de abrir el bloque 02.
