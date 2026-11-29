@@ -55,7 +55,7 @@ Catálogo vigente en el servidor: `CrearReserva`. El rol `Administrador` posee e
 
 | Método y ruta | Acceso | Entrada (Request) | Respuesta / Notas verificadas |
 | --- | --- | --- | --- |
-| `POST /api/solicitudes-permisos` | Autenticado | `{ permiso: "CrearReserva" }` | `201` crea solicitud en estado `Pendiente`. `409` si ya existe solicitud `Pendiente` o permiso otorgado explícitamente. |
+| `POST /api/solicitudes-permisos` | Autenticado | `{ permiso: "CrearReserva" }` | `201` crea solicitud en estado `Pendiente`. `409` ante solicitud `Pendiente` existente; `400` ante permiso ya otorgado explícitamente o permiso inválido. |
 | `GET /api/solicitudes-permisos/mias` | Autenticado | — | Lista de solicitudes propias con proyección `{ id, solicitanteId, permiso, estado, creadaEn }`. |
 | `GET /api/solicitudes-permisos/pendientes` | Administrador | — | Lista de solicitudes en estado `Pendiente` con proyección `{ id, solicitanteId, permiso, estado, creadaEn }`. |
 | `PUT /api/solicitudes-permisos/{id}/aprobar` | Administrador | — | Aprueba, otorga el permiso y persiste estado final `Aplicada`. `403` si el administrador intenta aprobar su propia solicitud (`solicitanteId === usuario.id`, RF-GP-07). `409` si no está `Pendiente`. |
