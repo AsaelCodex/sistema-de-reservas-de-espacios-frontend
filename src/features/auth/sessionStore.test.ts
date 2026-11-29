@@ -97,7 +97,9 @@ describe('Gestión de sesión en memoria y AuthProvider', () => {
       if (url === '/api/usuarios/yo' && method === 'GET') {
         return new Response(
           JSON.stringify({
+            id: 'u-laura-101',
             nombre: 'Laura Gómez',
+            correo: 'laura@itla.edu.do',
             rol: 'Estandar',
           }),
           {
@@ -250,7 +252,12 @@ describe('Gestión de sesión en memoria y AuthProvider', () => {
     const fakeFetch: typeof fetch = async () => {
       fetchCalls += 1
       return new Response(
-        JSON.stringify({ nombre: 'Usuario Prueba', rol: 'Estandar' }),
+        JSON.stringify({
+          id: 'u-prueba-1',
+          nombre: 'Usuario Prueba',
+          correo: 'prueba@itla.edu.do',
+          rol: 'Estandar',
+        }),
         {
           status: 200,
           headers: { 'content-type': 'application/json' },
@@ -292,7 +299,7 @@ describe('Gestión de sesión en memoria y AuthProvider', () => {
     assert.equal(fetchCalls, 1)
   })
 
-  it('limpia el token en memoria si /api/usuarios/yo falla o no devuelve nombre y rol válidos', async () => {
+  it('limpia el token en memoria si /api/usuarios/yo falla o no devuelve id, nombre, correo y rol válidos', async () => {
     await assert.rejects(() =>
       establecerSesion(
         { token: 'token-invalido', vencimiento: '2026-11-16T20:00:00Z' },
@@ -306,22 +313,34 @@ describe('Gestión de sesión en memoria y AuthProvider', () => {
     assert.equal(getSessionSnapshot().status, 'anonymous')
     assert.equal(getSessionSnapshot().usuario, null)
 
-    await assert.rejects(() =>
-      establecerSesion(
-        { token: 'token-sin-nombre', vencimiento: '2026-11-16T20:00:00Z' },
-        {
-          fetchImpl: async () =>
-            new Response(JSON.stringify({ rol: 'Estandar' }), {
-              status: 200,
-              headers: { 'content-type': 'application/json' },
-            }),
-        }
+    for (const payloadInvalido of [
+      { id: 'u-1', correo: 'u@itla.edu.do', rol: 'Estandar' }, // sin nombre
+      { nombre: 'Sin Id', correo: 'u@itla.edu.do', rol: 'Estandar' }, // sin id
+      {
+        id: '00000000-0000-0000-0000-000000000000',
+        nombre: 'Guid Empty',
+        correo: 'u@itla.edu.do',
+        rol: 'Estandar',
+      }, // Guid.Empty
+      { id: 'u-1', nombre: 'Sin Correo', rol: 'Estandar' }, // sin correo
+    ]) {
+      await assert.rejects(() =>
+        establecerSesion(
+          { token: 'token-incompleto', vencimiento: '2026-11-16T20:00:00Z' },
+          {
+            fetchImpl: async () =>
+              new Response(JSON.stringify(payloadInvalido), {
+                status: 200,
+                headers: { 'content-type': 'application/json' },
+              }),
+          }
+        )
       )
-    )
 
-    assert.equal(getSessionToken(), null)
-    assert.equal(getSessionSnapshot().status, 'anonymous')
-    assert.equal(getSessionSnapshot().usuario, null)
+      assert.equal(getSessionToken(), null)
+      assert.equal(getSessionSnapshot().status, 'anonymous')
+      assert.equal(getSessionSnapshot().usuario, null)
+    }
   })
 
   it('invalida la sesión del store ante un 401 autenticado y la conserva ante un 403', async () => {
@@ -330,7 +349,12 @@ describe('Gestión de sesión en memoria y AuthProvider', () => {
       {
         fetchImpl: async () =>
           new Response(
-            JSON.stringify({ nombre: 'Estudiante ITLA', rol: 'Estandar' }),
+            JSON.stringify({
+              id: 'u-est-1',
+              nombre: 'Estudiante ITLA',
+              correo: 'estudiante@itla.edu.do',
+              rol: 'Estandar',
+            }),
             {
               status: 200,
               headers: { 'content-type': 'application/json' },
@@ -366,7 +390,12 @@ describe('Gestión de sesión en memoria y AuthProvider', () => {
       {
         fetchImpl: async () =>
           new Response(
-            JSON.stringify({ nombre: 'Estudiante ITLA', rol: 'Estandar' }),
+            JSON.stringify({
+              id: 'u-est-2',
+              nombre: 'Estudiante ITLA',
+              correo: 'estudiante@itla.edu.do',
+              rol: 'Estandar',
+            }),
             {
               status: 200,
               headers: { 'content-type': 'application/json' },
@@ -394,7 +423,12 @@ describe('Gestión de sesión en memoria y AuthProvider', () => {
       {
         fetchImpl: async () =>
           new Response(
-            JSON.stringify({ nombre: 'Admin ITLA', rol: 'Administrador' }),
+            JSON.stringify({
+              id: 'u-admin-2',
+              nombre: 'Admin ITLA',
+              correo: 'admin@itla.edu.do',
+              rol: 'Administrador',
+            }),
             {
               status: 200,
               headers: { 'content-type': 'application/json' },
@@ -420,7 +454,12 @@ describe('Gestión de sesión en memoria y AuthProvider', () => {
       {
         fetchImpl: async () =>
           new Response(
-            JSON.stringify({ nombre: 'Usuario Anterior', rol: 'Estandar' }),
+            JSON.stringify({
+              id: 'u-ant-1',
+              nombre: 'Usuario Anterior',
+              correo: 'anterior@itla.edu.do',
+              rol: 'Estandar',
+            }),
             { status: 200, headers: { 'content-type': 'application/json' } }
           ),
       }
@@ -443,10 +482,7 @@ describe('Gestión de sesión en memoria y AuthProvider', () => {
     // La sesión local ya se limpió y el estado redirige a /login
     assert.equal(getSessionToken(), null)
     assert.equal(getSessionSnapshot().status, 'anonymous')
-    assert.deepEqual(resolverRutaAcceso('/', getSessionSnapshot().status), {
-      rutaEfectiva: '/login',
-      redirigirA: '/login',
-    })
+    assert.equal(resolverRutaAcceso('/', getSessionSnapshot().status).redirigirA, '/login')
 
     // 2. Mientras el DELETE sigue pendiente, el usuario inicia una sesión nueva exitosa
     await iniciarSesion(
@@ -464,7 +500,12 @@ describe('Gestión de sesión en memoria y AuthProvider', () => {
             )
           }
           return new Response(
-            JSON.stringify({ nombre: 'Usuario Nuevo', rol: 'Administrador' }),
+            JSON.stringify({
+              id: 'u-nuevo-2',
+              nombre: 'Usuario Nuevo',
+              correo: 'nuevo@itla.edu.do',
+              rol: 'Administrador',
+            }),
             { status: 200, headers: { 'content-type': 'application/json' } }
           )
         },
@@ -474,10 +515,11 @@ describe('Gestión de sesión en memoria y AuthProvider', () => {
     assert.equal(getSessionToken(), 'token-sesion-nueva')
     assert.equal(getSessionSnapshot().status, 'authenticated')
     assert.equal(getSessionSnapshot().usuario?.nombre, 'Usuario Nuevo')
-    assert.deepEqual(resolverRutaAcceso('/', getSessionSnapshot().status), {
-      rutaEfectiva: '/',
-      redirigirA: null,
-    })
+    assert.equal(
+      resolverRutaAcceso('/', getSessionSnapshot().status, getSessionSnapshot().usuario)
+        .rutaEfectiva,
+      '/'
+    )
 
     // 3. El DELETE anterior falla tardíamente
     rechazarDeleteAnterior(new TypeError('Fallo tardío de red en DELETE anterior'))
@@ -491,32 +533,285 @@ describe('Gestión de sesión en memoria y AuthProvider', () => {
     assert.equal(getSessionSnapshot().status, 'authenticated')
     assert.equal(getSessionSnapshot().usuario?.nombre, 'Usuario Nuevo')
     assert.equal(getSessionSnapshot().avisoCierre, null)
-    assert.deepEqual(resolverRutaAcceso('/', getSessionSnapshot().status), {
-      rutaEfectiva: '/',
-      redirigirA: null,
-    })
+    assert.equal(
+      resolverRutaAcceso('/', getSessionSnapshot().status, getSessionSnapshot().usuario)
+        .redirigirA,
+      null
+    )
   })
 
   it('protege la ruta / redirigiendo a /login sin sesión autenticada y solo permite / tras obtener identidad válida', () => {
-    assert.deepEqual(resolverRutaAcceso('/', 'anonymous'), {
-      rutaEfectiva: '/login',
-      redirigirA: '/login',
+    assert.equal(resolverRutaAcceso('/', 'anonymous').redirigirA, '/login')
+    assert.equal(resolverRutaAcceso('/', 'loading').redirigirA, '/login')
+    assert.equal(resolverRutaAcceso('/login', 'anonymous').redirigirA, null)
+    assert.equal(resolverRutaAcceso('/login', 'authenticated').redirigirA, '/')
+    assert.equal(resolverRutaAcceso('/', 'authenticated').redirigirA, null)
+  })
+
+  it('ignora respuestas tardías de POST /api/sesiones o GET /api/usuarios/yo tras cerrar sesión o cambiar de usuario', async () => {
+    let resolverPostAnterior!: (res: Response) => void
+    const promesaPostAnterior = new Promise<Response>((resolve) => {
+      resolverPostAnterior = resolve
     })
-    assert.deepEqual(resolverRutaAcceso('/', 'loading'), {
-      rutaEfectiva: '/login',
-      redirigirA: '/login',
+
+    // 1. Inicia un login cuya respuesta POST /api/sesiones tarda en llegar
+    const loginLento = iniciarSesion(
+      { correo: 'lento@itla.edu.do', contraseña: 'Password123' },
+      {
+        fetchImpl: async () => promesaPostAnterior,
+      }
+    )
+
+    // 2. Mientras el primer POST sigue pendiente, otro login rápido se completa
+    await iniciarSesion(
+      { correo: 'rapido@itla.edu.do', contraseña: 'Password123' },
+      {
+        fetchImpl: async (input) => {
+          if (String(input) === '/api/sesiones') {
+            return new Response(
+              JSON.stringify({
+                token: 'token-rapido',
+                vencimiento: '2026-11-29T22:00:00Z',
+              }),
+              { status: 201, headers: { 'content-type': 'application/json' } }
+            )
+          }
+          return new Response(
+            JSON.stringify({
+              id: 'u-rapido',
+              nombre: 'Usuario Rápido',
+              correo: 'rapido@itla.edu.do',
+              rol: 'Estandar',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        },
+      }
+    )
+
+    assert.equal(getSessionToken(), 'token-rapido')
+    assert.equal(getSessionSnapshot().usuario?.nombre, 'Usuario Rápido')
+
+    // 3. El POST lento responde tarde: no debe sobrescribir la sesión rápida
+    resolverPostAnterior(
+      new Response(
+        JSON.stringify({
+          token: 'token-lento',
+          vencimiento: '2026-11-29T23:00:00Z',
+        }),
+        { status: 201, headers: { 'content-type': 'application/json' } }
+      )
+    )
+
+    await assert.rejects(() => loginLento)
+    assert.equal(getSessionToken(), 'token-rapido')
+    assert.equal(getSessionSnapshot().usuario?.nombre, 'Usuario Rápido')
+
+    // 4. Caso GET /api/usuarios/yo lento cuando ocurre logout antes de que responda
+    let resolverYoLento!: (res: Response) => void
+    const promesaYoLento = new Promise<Response>((resolve) => {
+      resolverYoLento = resolve
     })
-    assert.deepEqual(resolverRutaAcceso('/login', 'anonymous'), {
-      rutaEfectiva: '/login',
-      redirigirA: null,
+
+    const establecerLento = establecerSesion(
+      { token: 'token-yo-lento', vencimiento: '2026-11-29T23:00:00Z' },
+      { fetchImpl: async () => promesaYoLento }
+    )
+
+    limpiarSesionEnMemoria()
+    assert.equal(getSessionToken(), null)
+    assert.equal(getSessionSnapshot().status, 'anonymous')
+
+    resolverYoLento(
+      new Response(
+        JSON.stringify({
+          id: 'u-fantasma',
+          nombre: 'Usuario Fantasma',
+          correo: 'fantasma@itla.edu.do',
+          rol: 'Administrador',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    )
+
+    await assert.rejects(() => establecerLento)
+    assert.equal(getSessionToken(), null)
+    assert.equal(getSessionSnapshot().status, 'anonymous')
+    assert.equal(getSessionSnapshot().usuario, null)
+  })
+
+  it('no deja loading ni token huérfano cuando un login A con identidad pendiente es reemplazado por un login B que falla (401) o se cancela', async () => {
+    // Caso 1: Login A tiene POST exitoso e identidad pendiente; Login B falla con 401; luego responde identidad de A
+    let resolverIdentidadA!: (res: Response) => void
+    const promesaIdentidadA = new Promise<Response>((resolve) => {
+      resolverIdentidadA = resolve
     })
-    assert.deepEqual(resolverRutaAcceso('/login', 'authenticated'), {
-      rutaEfectiva: '/',
-      redirigirA: '/',
+
+    const loginA = iniciarSesion(
+      { correo: 'usuario.a@itla.edu.do', contraseña: 'PasswordA123' },
+      {
+        fetchImpl: async (input) => {
+          if (String(input) === '/api/sesiones') {
+            return new Response(
+              JSON.stringify({
+                token: 'token-a-pendiente',
+                vencimiento: '2026-11-29T22:00:00Z',
+              }),
+              { status: 201, headers: { 'content-type': 'application/json' } }
+            )
+          }
+          return promesaIdentidadA
+        },
+      }
+    )
+
+    // Esperar un microtick para que el POST de A termine y entre en establecerSesion (loading)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    assert.equal(getSessionSnapshot().status, 'loading')
+    assert.equal(getSessionToken(), 'token-a-pendiente')
+
+    // Inicia Login B que falla con 401
+    await assert.rejects(
+      () =>
+        iniciarSesion(
+          { correo: 'usuario.b@itla.edu.do', contraseña: 'PasswordIncorrecta' },
+          {
+            fetchImpl: async () =>
+              new Response(
+                JSON.stringify({ mensaje: 'Correo o contraseña incorrectos.' }),
+                { status: 401, headers: { 'content-type': 'application/json' } }
+              ),
+          }
+        ),
+      (error: unknown) => {
+        assert.equal(clasificarErrorLogin(error).categoria, 'credenciales_invalidas')
+        return true
+      }
+    )
+
+    // El intento A ya fue reemplazado al iniciar B: no queda loading ni token huérfano
+    assert.equal(getSessionSnapshot().status, 'anonymous')
+    assert.equal(getSessionSnapshot().usuario, null)
+    assert.equal(getSessionToken(), null)
+
+    // Ahora se completa la respuesta tardía de identidad de A
+    resolverIdentidadA(
+      new Response(
+        JSON.stringify({
+          id: 'u-a-1',
+          nombre: 'Usuario A',
+          correo: 'usuario.a@itla.edu.do',
+          rol: 'Estandar',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    )
+
+    await assert.rejects(() => loginA)
+    assert.equal(getSessionSnapshot().status, 'anonymous')
+    assert.equal(getSessionSnapshot().usuario, null)
+    assert.equal(getSessionToken(), null)
+
+    // Caso 2: Login A2 con identidad pendiente es reemplazado por Login B2 que es cancelado (AbortController)
+    let resolverIdentidadA2!: (res: Response) => void
+    const promesaIdentidadA2 = new Promise<Response>((resolve) => {
+      resolverIdentidadA2 = resolve
     })
-    assert.deepEqual(resolverRutaAcceso('/', 'authenticated'), {
-      rutaEfectiva: '/',
-      redirigirA: null,
+
+    const loginA2 = iniciarSesion(
+      { correo: 'usuario.a2@itla.edu.do', contraseña: 'PasswordA123' },
+      {
+        fetchImpl: async (input) => {
+          if (String(input) === '/api/sesiones') {
+            return new Response(
+              JSON.stringify({
+                token: 'token-a2-pendiente',
+                vencimiento: '2026-11-29T22:00:00Z',
+              }),
+              { status: 201, headers: { 'content-type': 'application/json' } }
+            )
+          }
+          return promesaIdentidadA2
+        },
+      }
+    )
+
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    assert.equal(getSessionSnapshot().status, 'loading')
+
+    const abortControllerB2 = new AbortController()
+    abortControllerB2.abort()
+
+    await assert.rejects(() =>
+      iniciarSesion(
+        { correo: 'usuario.b2@itla.edu.do', contraseña: 'PasswordB123' },
+        {
+          signal: abortControllerB2.signal,
+          fetchImpl: async () => {
+            throw new DOMException('Aborted', 'AbortError')
+          },
+        }
+      )
+    )
+
+    resolverIdentidadA2(
+      new Response(
+        JSON.stringify({
+          id: 'u-a2-1',
+          nombre: 'Usuario A2',
+          correo: 'usuario.a2@itla.edu.do',
+          rol: 'Estandar',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    )
+
+    await assert.rejects(() => loginA2)
+    assert.equal(getSessionSnapshot().status, 'anonymous')
+    assert.equal(getSessionSnapshot().usuario, null)
+    assert.equal(getSessionToken(), null)
+  })
+
+  it('una respuesta antigua de identidad (exitosa o fallida) nunca limpia ni sobrescribe una sesión nueva ya establecida', async () => {
+    let rechazarIdentidadAntigua!: (err: unknown) => void
+    const promesaIdentidadAntigua = new Promise<Response>((_resolve, reject) => {
+      rechazarIdentidadAntigua = reject
     })
+
+    // 1. Login antiguo queda esperando /api/usuarios/yo
+    const loginAntiguo = establecerSesion(
+      { token: 'token-antiguo', vencimiento: '2026-11-29T22:00:00Z' },
+      { fetchImpl: async () => promesaIdentidadAntigua }
+    )
+
+    // 2. Se establece una sesión nueva válida
+    await establecerSesion(
+      { token: 'token-nuevo-activo', vencimiento: '2026-11-29T23:00:00Z' },
+      {
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({
+              id: 'u-nuevo-activo',
+              nombre: 'Sesión Nueva Activa',
+              correo: 'nueva@itla.edu.do',
+              rol: 'Administrador',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          ),
+      }
+    )
+
+    assert.equal(getSessionToken(), 'token-nuevo-activo')
+    assert.equal(getSessionSnapshot().status, 'authenticated')
+    assert.equal(getSessionSnapshot().usuario?.nombre, 'Sesión Nueva Activa')
+
+    // 3. Falla tardíamente la consulta de identidad antigua
+    rechazarIdentidadAntigua(new TypeError('Fallo tardío de red en identidad antigua'))
+    await assert.rejects(() => loginAntiguo)
+
+    // La sesión nueva permanece intacta
+    assert.equal(getSessionToken(), 'token-nuevo-activo')
+    assert.equal(getSessionSnapshot().status, 'authenticated')
+    assert.equal(getSessionSnapshot().usuario?.nombre, 'Sesión Nueva Activa')
   })
 })

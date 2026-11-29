@@ -1,0 +1,112 @@
+# Contrato HTTP de la API para el Frontend de ReservaX
+
+Este documento consolida el contrato HTTP verificado a partir de `docs/ReservaX_Plan_Frontend.md`, `AGENTS.md`, `docs/contrato-negocio.md`, `docs/gestion-permisos.md`, `docs/maquina-de-estados.md` y `docs/requerimientos-core.md`.
+
+La aplicación de frontend en React consume exclusivamente esta API HTTP. No se copian servicios ni reglas autoritativas de negocio en C# al navegador: toda autorización y validación definitiva ocurre en el servidor (RD-02, RD-06, RD-07).
+
+---
+
+## 1. Convenciones generales de transporte y sesión
+
+- **Autenticación:** `POST /api/sesiones` devuelve `{ token, vencimiento }` (`201 Created`). El token es opaco (no asumir JWT) y se mantiene exclusivamente en memoria (`AuthProvider` / `sessionStore`).
+- **Cabecera de sesión:** Las operaciones autenticadas bajo `/api` envían `Authorization: Bearer <token>`. El token nunca se adjunta a rutas fuera de `/api`.
+- **Claves JSON con y sin `ñ`:** El backend serializa y recibe nombres específicos según el DTO:
+  - Con `ñ`: `contraseña` (`POST /api/sesiones`, `POST /api/usuarios`), `contraseñaActual` y `contraseñaNueva` (`PUT /api/usuarios/yo/contrasena`).
+  - Sin `ñ`: `contrasenaNueva` (`POST /api/recuperacion-contrasena/cambio`).
+  - Nunca recortar (`trim`) ni transformar contraseñas en cliente.
+- **Códigos de estado transversales:**
+  - `400 Bad Request`: error de validación o regla de entrada (`{ mensaje }` o `{ errors }` / `{ errores }`).
+  - `401 Unauthorized`: en petición autenticada invalida únicamente la sesión asociada al token utilizado y redirige a `/login`; en login (`POST /api/sesiones`) representa credenciales rechazadas sin alterar otra sesión.
+  - `403 Forbidden`: permiso o rol insuficiente, cuenta inactiva o cuenta bloqueada temporalmente. Conserva la sesión activa cuando ocurre en una operación autenticada.
+  - `404 Not Found`: recurso inexistente (`{ mensaje }` o `{ error }` en detalle de cola de correos).
+  - `409 Conflict`: conflicto de estado, duplicado o solapamiento de horario.
+  - `413 Payload Too Large`: archivo excede el límite configurado en subida de documentos.
+  - `422 Unprocessable Entity`: imposibilidad de evaluar pronóstico climático para la fecha/horario de la reserva.
+  - `500–599` (`502`, `503`, `504`): error o indisponibilidad temporal del servidor o proveedor externo. El cliente HTTP descarta siempre el cuerpo del servidor en respuestas `5xx` y presenta un mensaje público seguro (RD-08).
+- **Fechas y horas:**
+  - `fecha` de reserva (`YYYY-MM-DD`) y horarios (`horaInicio`, `horaFin` compatibles con `TimeSpan`, ej. `09:00:00`) se tratan como valores de calendario sin conversión a UTC que desplace el día.
+  - Instantes UTC (`vencimiento`, `creadaEn`, etc.) incluyen zona explícita ISO-8601 y se muestran en `America/Santo_Domingo`.
+- **Enrutamiento SPA y fallback en producción:**
+  - En despliegues detrás de un reverse proxy (Nginx, IIS, Caddy), enrutar `/api/*` directamente al backend de ASP.NET Core antes del fallback de la SPA (`try_files $uri /index.html` solo para rutas de cliente), de modo que el fallback de rutas SPA nunca absorba llamadas a `/api/*`.
+
+---
+
+## 2. Control de acceso, sesión y perfil
+
+| Método y ruta | Acceso | Entrada (Request) | Respuesta / Notas verificadas |
+| --- | --- | --- | --- |
+| `POST /api/usuarios` | Público | `{ nombre, correo, contraseña }` | Crea cuenta en estado inactivo y rol `Estandar`, encolando correo de activación (`201`/`200`; `400` validación; `409` correo duplicado). No inicia sesión automáticamente. |
+| `GET /activar?token=...` | Público | Query `token` | Activa la cuenta con token de un solo uso. **Nota de transporte:** ruta en la raíz del servidor; el proxy de desarrollo de Vite solo intercepta `/api` para no colisionar con la ruta de pantalla `/activar` (pendiente acordar estrategia de transporte/URL antes del bloque 02). |
+| `POST /activar/reenviar` | Público | `{ correo }` | Reenvía enlace de activación con respuesta idéntica exista o no el correo e invalida el token previo. Ruta fuera de `/api`. |
+| `POST /api/sesiones` | Público | `{ correo, contraseña }` | `201` con `{ token, vencimiento }` (ISO-8601 con zona explícita). `401` credenciales inválidas; `403` cuenta inactiva (RF-CA-15) o bloqueada 15 min tras 5 intentos fallidos (RF-CA-19). |
+| `DELETE /api/sesiones` | Autenticado | Cabecera `Authorization: Bearer <token>` | Revoca la sesión activa (`204`/`200`). El cliente limpia siempre la memoria local e informa si la revocación remota falla. |
+| `GET /api/usuarios/yo` | Autenticado | — | `200` con `{ id, nombre, correo, rol }` donde `rol` es `"Administrador"` o `"Estandar"`/`"Estándar"`. `id` es obligatorio en el cliente para validaciones de propietario y restricciones sobre la propia cuenta. No incluye catálogo de permisos concedidos. |
+| `PUT /api/usuarios/yo/contrasena` | Autenticado | `{ contraseñaActual, contraseñaNueva }` | Cambia la contraseña propia validando la actual y la política mínima (8+ caracteres, letras y números). El backend invalida las sesiones del usuario (RF-CA-12), por lo que el cliente limpia la sesión y solicita iniciar sesión de nuevo. |
+| `POST /api/recuperacion-contrasena` | Público | `{ correo }` | Inicia recuperación con respuesta pública neutral exista o no el correo y encola código de un solo uso. |
+| `POST /api/recuperacion-contrasena/cambio` | Público | `{ correo, codigo, contrasenaNueva }` | Canjea el código (clave `contrasenaNueva` sin `ñ`), actualiza contraseña e invalida sesiones previas. |
+| `GET /api/usuarios/yo/notificaciones-correo` | Autenticado | — | Consulta la preferencia del canal de correo para notificaciones (`{ habilitado }`). |
+| `PUT /api/usuarios/yo/notificaciones-correo` | Autenticado | `{ habilitado: boolean }` | Actualiza la preferencia del canal de correo para notificaciones sin afectar correos de activación o recuperación. |
+
+---
+
+## 3. Solicitudes de permisos (Core)
+
+Catálogo vigente en el servidor: `CrearReserva`. El rol `Administrador` posee el permiso de forma implícita en la implementación actual (`docs/gestion-permisos.md` D-GP-07).
+
+| Método y ruta | Acceso | Entrada (Request) | Respuesta / Notas verificadas |
+| --- | --- | --- | --- |
+| `POST /api/solicitudes-permisos` | Autenticado | `{ permiso: "CrearReserva" }` | `201` crea solicitud en estado `Pendiente`. `409` ante solicitud `Pendiente` existente; `400` ante permiso ya otorgado explícitamente o permiso inválido. |
+| `GET /api/solicitudes-permisos/mias` | Autenticado | — | Lista de solicitudes propias con proyección `{ id, solicitanteId, permiso, estado, creadaEn }`. |
+| `GET /api/solicitudes-permisos/pendientes` | Administrador | — | Lista de solicitudes en estado `Pendiente` con proyección `{ id, solicitanteId, permiso, estado, creadaEn }`. |
+| `PUT /api/solicitudes-permisos/{id}/aprobar` | Administrador | — | Aprueba, otorga el permiso y persiste estado final `Aplicada`. `403` si el administrador intenta aprobar su propia solicitud (`solicitanteId === usuario.id`, RF-GP-07). `409` si no está `Pendiente`. |
+| `PUT /api/solicitudes-permisos/{id}/rechazar` | Administrador | `{ motivo }` | Rechaza solicitud `Pendiente` dejando estado `Rechazada`. Exige `motivo` no vacío (`400`). `403` si intenta rechazar su propia solicitud (RF-GP-07). |
+
+> **Limitación registrada del contrato de lectura:** La proyección de los listados de solicitudes no incluye `motivoRechazo`, `aprobadorId` ni `resueltaEn`. No inventar estos campos en cliente.
+
+---
+
+## 4. Reservas y evaluación climática (Negocio)
+
+Estados de reserva: `Solicitada`, `Confirmada`, `Rechazada` (terminal), `Cancelada` (terminal) y `Finalizada` (terminal).
+
+| Método y ruta | Acceso | Entrada (Request) | Respuesta / Notas verificadas |
+| --- | --- | --- | --- |
+| `POST /api/reservas` | Autenticado con permiso `CrearReserva` | `{ espacio, fecha, horaInicio, horaFin }` | `201` crea reserva en estado `Solicitada` con propietario tomado de la sesión. `espacio` es texto libre (no existe endpoint de catálogo ni consulta pública de disponibilidad). `403` sin permiso; `409` conflicto de horario; `503` bloqueo por fecha no adquirido. |
+| `GET /api/reservas/mias` | Autenticado | — | Lista las reservas del usuario autenticado ordenadas por `Fecha`, `HoraInicio` e `Id`. |
+| `GET /api/reservas` | Administrador | — | Lista todas las reservas para gestión administrativa. |
+| `PUT /api/reservas/{id}/confirmar` | Administrador | — | Transición `Solicitada -> Confirmada`. |
+| `PUT /api/reservas/{id}/rechazar` | Administrador | — | Transición `Solicitada -> Rechazada`. |
+| `PUT /api/reservas/{id}/cancelar` | Propietario o Administrador | — | Transición `Solicitada | Confirmada -> Cancelada`. |
+| `PUT /api/reservas/{id}/finalizar` | Administrador | — | Transición `Confirmada -> Finalizada`. |
+| `GET /api/reservas/{id}/evaluacion-climatica` | Propietario o Administrador | — | Devuelve ubicación, fecha/horario, zona horaria, probabilidades por hora, máximo, umbral y advertencia/orientación. `422` si la fecha/horario no es evaluable; `502`/`503`/`504` ante indisponibilidad del proveedor climático. |
+
+---
+
+## 5. Documentos, notificaciones, administración y reportes
+
+| Módulo | Método y ruta | Acceso | Entrada / Notas verificadas |
+| --- | --- | --- | --- |
+| Documentos | `GET /api/documentos` | Autenticado | Lista documentos visibles al usuario (propios o todos si es Administrador) no eliminados. |
+| Documentos | `POST /api/documentos` | Autenticado | `multipart/form-data` con campo `archivo`. Límite predeterminado del servicio: 10 MiB (`413` si excede). |
+| Documentos | `GET /api/documentos/{id}/contenido` | Propietario o Administrador | Descarga binaria (`Blob`). Procesar errores HTTP antes de descargar el archivo. |
+| Documentos | `DELETE /api/documentos/{id}` | Propietario o Administrador | Eliminación lógica (`204 No Content`). |
+| Notificaciones | `GET /api/notificaciones` | Autenticado | Query opcional `leida=true` o `leida=false`. Lista notificaciones internas propias. |
+| Notificaciones | `PUT /api/notificaciones/{id}/leida` | Autenticado (propietario) | Marca la notificación propia como leída (no usar `/leer`). |
+| Usuarios (Admin) | `GET /api/usuarios` | Administrador | Lista usuarios con `id`, `nombre`, `correo`, `rol` y `activo` (sin hashes ni tokens). |
+| Usuarios (Admin) | `PUT /api/usuarios/{id}/rol` | Administrador | Cuerpo `{ rol }`. Cambia rol del usuario. |
+| Usuarios (Admin) | `PUT /api/usuarios/{id}/estado` | Administrador | Cuerpo `{ activo }`. Desactiva o reactiva usuario; el servidor rechaza la autodesactivación (`usuario.id === id`). |
+| Usuarios (Admin) | `PUT /api/usuarios/{id}/contrasena` | Administrador | Genera y encola código de recuperación. **Limitación RF-CA-13:** no invalida por sí mismo la contraseña anterior hasta canjear el código ni registra auditoría. |
+| Cola de correos | `GET /api/correos` | Administrador | Lista correos en cola con destinatario, asunto, estado, intentos, creación, envío y último error público. |
+| Cola de correos | `GET /api/correos/{id}` | Administrador | Detalle de un correo en cola (sin cuerpo del mensaje). En `404` puede responder `{ error: "..." }`. |
+| Reportes | `GET /api/reportes/solicitudes-por-estado` | Autenticado | Query obligatoria `?desde=YYYY-MM-DD&hasta=YYYY-MM-DD` (`desde <= hasta`, días UTC). Devuelve grupos por estado y total (propios para Estándar, globales para Administrador). |
+| Reportes | `GET /api/reportes/reservas-por-espacio` | Autenticado | Query obligatoria `?desde=YYYY-MM-DD&hasta=YYYY-MM-DD` (fecha de calendario de reserva). Devuelve cantidad, horas totales, duración promedio por espacio y totales sobre reservas Confirmadas y Finalizadas. |
+
+---
+
+## 6. Diferencias documentadas y alcances pendientes de backend
+
+1. **Evolución respecto al estado histórico de `AGENTS.md` §3:** El backend actualizado sobre el que se planificó `docs/ReservaX_Plan_Frontend.md` ya incorpora endpoints para evaluación climática (`/api/reservas/{id}/evaluacion-climatica`), documentos (`/api/documentos`), notificaciones internas (`/api/notificaciones`), preferencia de correo (`/api/usuarios/yo/notificaciones-correo`), detalle de correo (`/api/correos/{id}`) y reportes (`/api/reportes/*`), los cuales figuraban como pendientes en la base histórica inicial.
+2. **Transporte de `/activar` y `/activar/reenviar`:** Permanecen en la raíz del servidor (sin prefijo `/api`). Su integración en el navegador queda reservada al bloque 02 tras definir la estrategia de proxy/CORS y la URL del enlace en el correo.
+3. **Auditoría (`RF-AUD-01` a `RF-AUD-07`):** No existe controlador de consulta de auditoría en la versión revisada del backend; no se declara ruta ni pantalla de auditoría en el frontend.
+4. **Restablecimiento administrativo (`RF-CA-13`):** `PUT /api/usuarios/{id}/contrasena` solo emite un código y lo encola; no bloquea inmediatamente la contraseña actual.
+5. **Catálogo de espacios y cuatro entidades relacionadas (`RF-NEG-01`):** `espacio` continúa siendo un campo de texto en `POST /api/reservas`; no existen endpoints de catálogo ni calendario público de disponibilidad.

@@ -14,25 +14,27 @@ Pendiente: completar acceso de usuarios, navegación funcional, permisos, reserv
 
 Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actualizado una vez fusionado el bloque anterior. Si el PR de login sigue abierto, terminar su revisión antes de crear ramas dependientes desde `main`.
 
-| Bloque | Rama propuesta | Resultado | Dependencia |
-|---|---|---|---|
-| 01 | `feature/frontend-navigation` | Navegación, layout y contratos consolidados | Login integrado |
-| 02 | `feature/frontend-registration` | Registro, activación y reenvío | 01 y decisión de ruta de activación |
-| 03 | `feature/frontend-password-recovery` | Recuperación y canje de código | 01 |
-| 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 |
-| 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 |
-| 06 | `feature/frontend-reservations` | Crear, consultar y cancelar reservas propias | 05 para el recorrido de permiso concedido |
-| 07 | `feature/frontend-reservations-admin` | Gestión de estados de reservas por administrador | 06 |
-| 08 | `feature/frontend-weather` | Evaluación climática de una reserva | 06 |
-| 09 | `feature/frontend-documents` | Subida, listado, descarga y eliminación | 01 y extensión del cliente HTTP |
-| 10 | `feature/frontend-notifications` | Bandeja y preferencia de correo | 04, 05 y 07 para eventos reales |
-| 11 | `feature/frontend-users-admin` | Usuarios, roles, estado y acción de recuperación | 01; limitación de RF-CA-13 explícita |
-| 12 | `feature/frontend-mail-queue` | Consulta administrativa de correos | 01 y datos de 02/03/10 |
-| 13 | `feature/frontend-reports` | Reportes Core y negocio con fechas | 05 y 07 para datos verificables |
+| Bloque | Rama propuesta | Resultado | Dependencia | Estado |
+|---|---|---|---|---|
+| 01 | `feature/frontend-navigation` | Navegación, layout y contratos consolidados | Login integrado | Validado |
+| 02 | `feature/frontend-registration` | Registro, activación y reenvío | 01 y decisión de ruta de activación | Pendiente |
+| 03 | `feature/frontend-password-recovery` | Recuperación y canje de código | 01 | Pendiente |
+| 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 | Pendiente |
+| 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 | Pendiente |
+| 06 | `feature/frontend-reservations` | Crear, consultar y cancelar reservas propias | 05 para el recorrido de permiso concedido | Pendiente |
+| 07 | `feature/frontend-reservations-admin` | Gestión de estados de reservas por administrador | 06 | Pendiente |
+| 08 | `feature/frontend-weather` | Evaluación climática de una reserva | 06 | Pendiente |
+| 09 | `feature/frontend-documents` | Subida, listado, descarga y eliminación | 01 y extensión del cliente HTTP | Pendiente |
+| 10 | `feature/frontend-notifications` | Bandeja y preferencia de correo | 04, 05 y 07 para eventos reales | Pendiente |
+| 11 | `feature/frontend-users-admin` | Usuarios, roles, estado y acción de recuperación | 01; limitación de RF-CA-13 explícita | Pendiente |
+| 12 | `feature/frontend-mail-queue` | Consulta administrativa de correos | 01 y datos de 02/03/10 | Pendiente |
+| 13 | `feature/frontend-reports` | Reportes Core y negocio con fechas | 05 y 07 para datos verificables | Pendiente |
 
 Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completos y revisables; no exige construir primero todo el diseño visual ni generar carpetas vacías para todos los módulos.
 
 ## 01. Navegación y contratos
+
+**Estado:** Validado.
 
 - Sustituir la vista protegida mínima por un layout sencillo con navegación, identidad y logout. Mantener los componentes accesibles y adaptables.
 - Declarar rutas públicas, autenticadas y administrativas. Incluir una vista de ruta inexistente y una de acceso denegado. La autorización efectiva sigue en la API.
@@ -41,6 +43,15 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 - Conservar el router actual si satisface navegación, enlaces y retroceso. Una migración de router requiere una necesidad concreta y no es condición del plan.
 
 **Aceptación:** acceso directo y navegación atrás/adelante funcionan; un Estándar no entra a rutas administrativas; 401 limpia la sesión; 403 conserva la sesión; al cambiar o cerrar sesión desaparecen los datos del usuario anterior. En producción, configurar fallback de rutas SPA sin absorber rutas API.
+
+**Verificaciones ejecutadas:**
+- `npm test` (26 pruebas aprobadas en 4 suites: cliente HTTP, configuración de entorno, gestión y concurrencia de sesión en memoria, y resolución de rutas/roles), `npm run lint` (0 errores) y `npm run build` (`tsc -b && vite build` exitoso).
+- Verificación en navegador (Chrome) contra la API .NET real (`http://localhost:5137` a través del proxy de Vite en `http://localhost:5173`): redirección sin sesión a `/login`, rutas de bloques futuros identificadas como pendientes (`Bloque 02` a `Bloque 13`), navegación diferenciada para Estándar y Administrador, vista 403 de acceso denegado conservando la sesión activa, vista 404 para ruta inexistente, sincronización con atrás/adelante (`popstate`), limpieza de identidad tras logout y cambio de usuario, navegación por teclado y vista móvil (`375x667`) sin desbordamiento horizontal.
+
+**Limitaciones conocidas:**
+- La sesión vive exclusivamente en memoria: recargar la pestaña (`F5`) o escribir una URL directamente provocando una recarga completa del documento reinicia la memoria del navegador y exige autenticarse de nuevo.
+- Un token emitido por `POST /api/sesiones` cuyo intento es reemplazado en cliente antes de completar `GET /api/usuarios/yo` se descarta de la memoria del navegador sin invocar `DELETE /api/sesiones`.
+- El transporte de `/activar` y `/activar/reenviar` (rutas en la raíz del servidor) permanece pendiente de definir (proxy dedicado o CORS) y de acordar la URL pública del enlace de correo antes de implementar el bloque 02.
 
 ## 02. Registro y activación
 
@@ -192,4 +203,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Confirmar la fusión del PR de login, actualizar `main` y abrir `feature/frontend-navigation`. Entregar únicamente bloque 01 con contratos vigentes y navegación mínima. Después iniciar registro/activación con la estrategia de URL resuelta; evitar pedir al agente implementar el plan completo en una sola ejecución.
+Publicar la rama `feature/frontend-navigation` y abrir su PR; después de fusionarlo en `main`, actualizar `main` e iniciar el bloque 02 (`feature/frontend-registration`) resolviendo la estrategia de transporte y URL pública para `/activar`.

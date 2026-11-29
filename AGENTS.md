@@ -57,6 +57,11 @@ evidencia cuando corresponda.
   español, integración con `POST /api/sesiones` y `GET /api/usuarios/yo`,
   vista protegida mínima en `/` con nombre, rol y cierre de sesión
   (`DELETE /api/sesiones`).
+- Bloque 01 en `feature/frontend-navigation`: layout autenticado con navegación
+  adaptable, identidad (`id`, `nombre`, `correo`, `rol`), declaración de rutas
+  públicas/autenticadas/administrativas, vistas de acceso denegado y ruta
+  inexistente, y consolidación del contrato vigente en
+  `docs/contrato-api-frontend.md`.
 
 ### Estado histórico documentado del backend (repositorio separado)
 
@@ -167,7 +172,22 @@ puede ser `Estandar`. Respetar los valores realmente serializados.
 | PUT `/api/reservas/{id}/rechazar` | Rechazar | Administrador |
 | PUT `/api/reservas/{id}/cancelar` | Cancelar | Propietario o Administrador |
 | PUT `/api/reservas/{id}/finalizar` | Finalizar | Administrador |
+| GET `/api/reservas/{id}/evaluacion-climatica` | Evaluación climática de reserva | Propietario o Administrador |
+| GET `/api/documentos` | Listar documentos visibles | Autenticado |
+| POST `/api/documentos` | Subir documento (`multipart/form-data`, campo `archivo`) | Autenticado |
+| GET `/api/documentos/{id}/contenido` | Descargar contenido de documento | Propietario o Administrador |
+| DELETE `/api/documentos/{id}` | Eliminar documento lógicamente | Propietario o Administrador |
+| GET `/api/notificaciones` | Listar notificaciones propias (`?leida=true\|false`) | Autenticado |
+| PUT `/api/notificaciones/{id}/leida` | Marcar notificación como leída | Autenticado |
+| GET `/api/usuarios/yo/notificaciones-correo` | Consultar preferencia de correo | Autenticado |
+| PUT `/api/usuarios/yo/notificaciones-correo` | Actualizar preferencia de correo | Autenticado |
 | GET `/api/correos` | Consultar cola | Administrador |
+| GET `/api/correos/{id}` | Consultar detalle de correo en cola | Administrador |
+| GET `/api/reportes/solicitudes-por-estado` | Reporte Core (`?desde=YYYY-MM-DD&hasta=YYYY-MM-DD`) | Autenticado |
+| GET `/api/reportes/reservas-por-espacio` | Reporte negocio (`?desde=YYYY-MM-DD&hasta=YYYY-MM-DD`) | Autenticado |
+
+El detalle completo de DTOs y limitaciones consolidadas se encuentra en
+`docs/contrato-api-frontend.md`.
 
 El login devuelve `token` y `vencimiento`; consultar `/api/usuarios/yo`
 para obtener la identidad y el rol. Es un token opaco, no asumir JWT.
@@ -177,25 +197,28 @@ no renombrarlos sin un adaptador explícito y comprobado.
 
 ### Estado del contrato de acceso (comprobado vs. pendiente)
 
-- **Comprobado en documentación del proyecto y especificaciones confirmadas (`docs/` y `AGENTS.md`):**
+- **Comprobado en documentación del proyecto y plan actualizado (`docs/ReservaX_Plan_Frontend.md`, `docs/contrato-api-frontend.md`):**
   - `POST /api/sesiones` recibe `{ correo, contraseña }` (sin recortar ni transformar
     `contraseña`) y devuelve `201` con `{ token, vencimiento }` (fecha ISO-8601 con
     zona explícita); ante rechazo devuelve `401` (credenciales incorrectas), `403`
     (cuenta inactiva o bloqueada según el mensaje de la API) o `400` (validación).
   - `DELETE /api/sesiones` revoca la sesión activa enviada en `Authorization: Bearer <token>`.
-  - `GET /api/usuarios/yo` requiere sesión válida y devuelve `{ nombre, rol }`
-    (`"Administrador"` o `"Estandar"`/`"Estándar"`, verificado en `docs/gestion-permisos.md` §5),
-    además de propiedades opcionales como `id` o `correo`.
+  - `GET /api/usuarios/yo` requiere sesión válida y devuelve `{ id, nombre, correo, rol }`
+    (`"Administrador"` o `"Estandar"`/`"Estándar"`). El cliente valida que `id` esté
+    presente para acciones de propietario y restricciones sobre el propio usuario.
+  - `POST /api/usuarios` recibe `{ nombre, correo, contraseña }`.
+  - `PUT /api/usuarios/yo/contrasena` recibe `{ contraseñaActual, contraseñaNueva }` e
+    invalida las sesiones del usuario en el servidor.
+  - `POST /api/recuperacion-contrasena` recibe `{ correo }` y
+    `POST /api/recuperacion-contrasena/cambio` recibe `{ correo, codigo, contrasenaNueva }`
+    (clave `contrasenaNueva` sin `ñ`).
   - `POST /api/reservas` recibe `{ espacio, fecha, horaInicio, horaFin }` y
     devuelve códigos 201, 400, 401, 403, 404, 409 o 503 (`docs/contrato-negocio.md`).
-- **Pendiente de confirmar con el repositorio del backend:**
-  - Nombres exactos de las propiedades de entrada en `POST /api/usuarios`,
-    `PUT /api/usuarios/yo/contrasena`, `POST /api/recuperacion-contrasena` y
-    `POST /api/recuperacion-contrasena/cambio` (específicamente el uso de
-    `contraseña` vs `contrasena` y campos adicionales).
-  - Propiedades adicionales de respuesta en `GET /api/usuarios/yo` (por ejemplo, `activo`).
-  - Prefijo y forma de invocación de `GET /activar?token=...` y `POST /activar/reenviar`
-    para no colisionar con la ruta de cliente `/activar`.
+- **Pendiente de decisión de transporte / backend:**
+  - Estrategia de transporte y URL pública para `GET /activar?token=...` y
+    `POST /activar/reenviar` (`{ correo }`) para no colisionar con la ruta de
+    cliente `/activar` (previo al bloque 02).
+  - Endpoint de consulta de auditoría (no expuesto en la versión revisada del backend).
 
 ## 7. Conexión, sesión y seguridad
 
@@ -211,6 +234,10 @@ no renombrarlos sin un adaptador explícito y comprobado.
   - Si frontend y API comparten dominio tras un reverse proxy (Nginx, IIS,
     Caddy, CloudFront), mantener `VITE_API_BASE_URL` vacío y enrutar `/api/*`
     hacia el backend en el servidor web.
+  - Configurar fallback de rutas SPA hacia `/index.html` únicamente para rutas
+    de cliente, excluyendo explícitamente `/api/*` (y rutas de servidor como
+    `/activar`) para que el servidor estático no absorba respuestas ni errores
+    de la API.
   - Si se despliegan en orígenes distintos, definir `VITE_API_BASE_URL` con el
     origen absoluto de la API (`https://...`) y habilitar CORS en ASP.NET Core
     permitiendo el origen del frontend, métodos `GET, POST, PUT, DELETE` y

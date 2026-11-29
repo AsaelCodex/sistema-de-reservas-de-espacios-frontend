@@ -73,11 +73,25 @@ export function limpiarSesionEnMemoria(): void {
  * Envía `POST /api/sesiones` como petición pública con las claves exactas
  * `{ correo, contraseña }` (sin recortar ni transformar la contraseña) y,
  * al recibir la credencial, la pasa a `establecerSesion`.
+ *
+ * Política de concurrencia ante intentos de login simultáneos o reemplazados:
+ * - Un `POST /api/sesiones` público no invalida una sesión ya autenticada si falla
+ *   con 401/403/red, pero sí reemplaza cualquier intento previo cuya identidad
+ *   (`GET /api/usuarios/yo`) aún estaba pendiente (`loading`), descartando esa
+ *   credencial incompleta para que nunca quede `loading` ni un token huérfano.
  */
 export async function iniciarSesion(
   credenciales: IniciarSesionRequest,
   options: SessionOperationOptions = {}
 ): Promise<UsuarioAutenticado> {
+  sessionEpoch += 1
+  const loginEpoch = sessionEpoch
+
+  if (currentState.status === 'loading') {
+    setSessionToken(null)
+    updateState(INITIAL_STATE)
+  }
+
   const credencialRaw = await httpRequest<unknown>('/api/sesiones', {
     method: 'POST',
     auth: false,
@@ -89,6 +103,14 @@ export async function iniciarSesion(
     config: options.config,
     signal: options.signal,
   })
+
+  if (sessionEpoch !== loginEpoch) {
+    throw new ApiError({
+      kind: 'aborted',
+      status: null,
+      message: 'El intento de inicio de sesión fue reemplazado por una operación más reciente.',
+    })
+  }
 
   return establecerSesion(credencialRaw, options)
 }
@@ -127,19 +149,29 @@ export async function establecerSesion(
 
     const usuario = validarUsuarioAutenticado(rawUser)
 
-    if (sessionEpoch === activeEpoch && getSessionToken() === token) {
-      updateState({
-        status: 'authenticated',
-        usuario,
-        vencimiento,
-        motivoInvalidez: null,
-        avisoCierre: null,
+    if (sessionEpoch !== activeEpoch || getSessionToken() !== token) {
+      if (getSessionToken() === token) {
+        setSessionToken(null)
+        updateState(INITIAL_STATE)
+      }
+      throw new ApiError({
+        kind: 'aborted',
+        status: null,
+        message: 'La verificación de identidad fue reemplazada por una operación más reciente.',
       })
     }
 
+    updateState({
+      status: 'authenticated',
+      usuario,
+      vencimiento,
+      motivoInvalidez: null,
+      avisoCierre: null,
+    })
+
     return usuario
   } catch (error) {
-    if (sessionEpoch === activeEpoch && getSessionToken() === token) {
+    if (getSessionToken() === token) {
       clearSessionTokenIfMatches(token)
       updateState(INITIAL_STATE)
     }

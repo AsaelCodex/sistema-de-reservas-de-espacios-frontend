@@ -1,5 +1,9 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import './App.css'
+import { AccessDeniedView } from './app/components/AccessDeniedView.tsx'
+import { AppLayout } from './app/components/AppLayout.tsx'
+import { NotFoundView } from './app/components/NotFoundView.tsx'
+import { PendingRouteView } from './app/components/PendingRouteView.tsx'
 import {
   getBrowserPathname,
   navigateTo,
@@ -18,7 +22,9 @@ function App() {
     () => '/login'
   )
 
-  const { rutaEfectiva, redirigirA } = resolverRutaAcceso(pathname, status)
+  const resolucion = resolverRutaAcceso(pathname, status, usuario)
+  const { rutaEfectiva, redirigirA, vista, pathnameSolicitado, definicion } =
+    resolucion
 
   useEffect(() => {
     if (redirigirA) {
@@ -26,8 +32,33 @@ function App() {
     }
   }, [redirigirA])
 
-  if (rutaEfectiva === '/' && status === 'authenticated' && usuario) {
-    return <HomeView />
+  if (status === 'authenticated' && usuario) {
+    let contenido = null
+
+    if (vista === 'no_encontrada') {
+      contenido = <NotFoundView rutaSolicitada={pathnameSolicitado} />
+    } else if (vista === 'acceso_denegado') {
+      contenido = (
+        <AccessDeniedView
+          rutaSolicitada={pathnameSolicitado}
+          definicion={definicion}
+        />
+      )
+    } else if (rutaEfectiva === '/') {
+      contenido = <HomeView />
+    } else if (definicion) {
+      contenido = <PendingRouteView definicion={definicion} />
+    }
+
+    return (
+      <AppLayout key={usuario.id} rutaActual={pathnameSolicitado}>
+        {contenido}
+      </AppLayout>
+    )
+  }
+
+  if (definicion && definicion.acceso === 'publica' && definicion.path !== '/login') {
+    return <PendingRouteView definicion={definicion} />
   }
 
   return <LoginView />
