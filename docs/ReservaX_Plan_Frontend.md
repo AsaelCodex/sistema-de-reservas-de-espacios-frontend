@@ -1,0 +1,195 @@
+# ReservaX — Plan de implementación del frontend
+
+Fecha: 28 de noviembre de 2026.
+
+## Base y alcance
+
+Plan elaborado a partir del backend actualizado de `sistema-de-reservas-de-espacios.rar`, los requerimientos Core y la práctica de notificaciones/reportes. El estado de frontend tomado como base es la infraestructura y el login revisados durante la conversación, con la prueba de integración en navegador reportada por el equipo. No se ha comprobado aquí que el PR de login ya esté fusionado ni se han ejecutado nuevamente las suites del backend.
+
+Completado como punto de partida: React + TypeScript + Vite, configuración de conexión, cliente HTTP, errores públicos, sesión exclusivamente en memoria, login, identidad, protección mínima de rutas y logout con protección contra respuestas tardías.
+
+Pendiente: completar acceso de usuarios, navegación funcional, permisos, reservas, documentos, clima, notificaciones, administración y reportes. La presencia de un endpoint permite planificar su consumo; no demuestra por sí sola el cumplimiento integral del requisito académico.
+
+## Orden de trabajo
+
+Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actualizado una vez fusionado el bloque anterior. Si el PR de login sigue abierto, terminar su revisión antes de crear ramas dependientes desde `main`.
+
+| Bloque | Rama propuesta | Resultado | Dependencia |
+|---|---|---|---|
+| 01 | `feature/frontend-navigation` | Navegación, layout y contratos consolidados | Login integrado |
+| 02 | `feature/frontend-registration` | Registro, activación y reenvío | 01 y decisión de ruta de activación |
+| 03 | `feature/frontend-password-recovery` | Recuperación y canje de código | 01 |
+| 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 |
+| 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 |
+| 06 | `feature/frontend-reservations` | Crear, consultar y cancelar reservas propias | 05 para el recorrido de permiso concedido |
+| 07 | `feature/frontend-reservations-admin` | Gestión de estados de reservas por administrador | 06 |
+| 08 | `feature/frontend-weather` | Evaluación climática de una reserva | 06 |
+| 09 | `feature/frontend-documents` | Subida, listado, descarga y eliminación | 01 y extensión del cliente HTTP |
+| 10 | `feature/frontend-notifications` | Bandeja y preferencia de correo | 04, 05 y 07 para eventos reales |
+| 11 | `feature/frontend-users-admin` | Usuarios, roles, estado y acción de recuperación | 01; limitación de RF-CA-13 explícita |
+| 12 | `feature/frontend-mail-queue` | Consulta administrativa de correos | 01 y datos de 02/03/10 |
+| 13 | `feature/frontend-reports` | Reportes Core y negocio con fechas | 05 y 07 para datos verificables |
+
+Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completos y revisables; no exige construir primero todo el diseño visual ni generar carpetas vacías para todos los módulos.
+
+## 01. Navegación y contratos
+
+- Sustituir la vista protegida mínima por un layout sencillo con navegación, identidad y logout. Mantener los componentes accesibles y adaptables.
+- Declarar rutas públicas, autenticadas y administrativas. Incluir una vista de ruta inexistente y una de acceso denegado. La autorización efectiva sigue en la API.
+- Consolidar el contrato actual en `docs/contrato-api-frontend.md` y actualizar `AGENTS.md` con decisiones verificadas. No copiar servicios o reglas de negocio C# al navegador.
+- Incorporar `id` y `correo` confirmados por `GET /api/usuarios/yo`; validar el identificador requerido para acciones de propietario y restricciones sobre el propio usuario.
+- Conservar el router actual si satisface navegación, enlaces y retroceso. Una migración de router requiere una necesidad concreta y no es condición del plan.
+
+**Aceptación:** acceso directo y navegación atrás/adelante funcionan; un Estándar no entra a rutas administrativas; 401 limpia la sesión; 403 conserva la sesión; al cambiar o cerrar sesión desaparecen los datos del usuario anterior. En producción, configurar fallback de rutas SPA sin absorber rutas API.
+
+## 02. Registro y activación
+
+- Rutas de pantalla propuestas: `/registro` y `/activar`.
+- Registro: `POST /api/usuarios` con `{ nombre, correo, contraseña }`. Mostrar resultado y siguiente paso de activación; no iniciar sesión automáticamente.
+- Activación actual: `GET /activar?token=...`. Reenvío actual: `POST /activar/reenviar` con `{ correo }`.
+- Resolver el transporte antes de implementarlo: el proxy actual solo cubre `/api`; la pantalla `/activar` puede colisionar con el endpoint del backend. Usar un prefijo de proxy dedicado con reescritura, o el origen explícito del backend con CORS. Un alias `/api/activar` sería un cambio coordinado de backend, no un contrato existente.
+- Revisar el destino del enlace generado en el correo: una llamada correcta desde React no basta si el enlace sigue abriendo JSON de la API. Acordar la URL pública de activación y su configuración para desarrollo y despliegue.
+- Evitar consumir tokens por efectos duplicados de montaje, prefetch o reintentos automáticos. No registrar ni conservar el token de activación; retirar el parámetro de la URL al completar el canje.
+
+**Aceptación:** registro → correo de prueba → enlace → activación → login funciona en navegador; token vencido, inválido o reutilizado y reenvío tienen mensajes controlados. No usar tokens de producción como datos de prueba.
+
+## 03. Recuperación de contraseña
+
+- Pantallas `/recuperar-contrasena` y `/restablecer-contrasena`.
+- Solicitud: `POST /api/recuperacion-contrasena` con `{ correo }`.
+- Canje: `POST /api/recuperacion-contrasena/cambio` con `{ correo, codigo, contrasenaNueva }`.
+- Respetar la clave `contrasenaNueva` sin ñ: es distinta de las claves utilizadas en login y cambio de contraseña propia.
+- Mantener respuesta pública neutral sobre la existencia del correo; no revelar cuentas mediante mensajes propios.
+
+**Aceptación:** el código válido cambia la contraseña; la anterior deja de funcionar; código vencido o usado se rechaza; una sesión anterior recibe 401. Validar el correo mediante buzón de prueba o mecanismo autorizado de backend, sin exponer códigos en evidencias.
+
+## 04. Perfil y contraseña propia
+
+- Pantalla `/perfil` con identidad de `GET /api/usuarios/yo`.
+- Cambio: `PUT /api/usuarios/yo/contrasena` con `{ contraseñaActual, contraseñaNueva }`.
+- El backend elimina las sesiones del usuario tras el cambio: limpiar también la sesión local y mostrar confirmación en login.
+- No incluir edición de nombre o correo: no está respaldada por las rutas examinadas.
+
+**Aceptación:** contraseña actual incorrecta conserva la sesión y muestra error; cambio correcto requiere autenticarse nuevamente; no se recortan ni transforman contraseñas.
+
+## 05. Solicitudes de permisos
+
+- Pantallas `/permisos` y `/admin/permisos`.
+- Crear: `POST /api/solicitudes-permisos` con `{ permiso: "CrearReserva" }`.
+- Listar: `GET /api/solicitudes-permisos/mias` y `GET /api/solicitudes-permisos/pendientes` para administrador.
+- Resolver: `PUT /api/solicitudes-permisos/{id}/aprobar` y `PUT .../{id}/rechazar` con `{ motivo }` para el rechazo.
+- Mostrar los estados reales; una aprobación exitosa queda `Aplicada`. No inventar acciones de reapertura o transiciones.
+- La proyección de listas contiene `id`, `solicitanteId`, `permiso`, `estado` y `creadaEn`; no devuelve motivo ni identidad del resolutor. Si se exige consultar el motivo después de recargar, solicitar ampliar el contrato de lectura.
+
+**Aceptación:** Estándar solicita → otro usuario Administrador aprueba/rechaza → se actualizan ambas vistas; nadie resuelve su propia solicitud; dobles envíos y respuestas tardías no alteran resultados actuales. La ausencia de un endpoint de capacidades impide presentar el historial como autorización infalible: una operación denegada debe manejar 403.
+
+## 06. Reservas propias
+
+- Pantallas `/reservas` y `/reservas/nueva`.
+- Crear: `POST /api/reservas` con `{ espacio, fecha, horaInicio, horaFin }`.
+- Consultar propias: `GET /api/reservas/mias`. Cancelar: `PUT /api/reservas/{id}/cancelar`.
+- `espacio` es texto en el contrato vigente: no hay catálogo de espacios ni consulta de disponibilidad. Usar un campo de texto; no inventar un selector poblado desde endpoints inexistentes.
+- Mantener `fecha` como fecha de calendario y horas con formato compatible con `TimeSpan`, por ejemplo `09:00:00`; inicio menor que fin en el mismo día. Evitar conversiones UTC que cambien el día reservado.
+- Tratar 409 como conflicto y 503 como indisponibilidad temporal. No reintentar automáticamente escrituras cuyo resultado sea incierto.
+
+**Aceptación:** crear con permiso concedido, listar solo propias y cancelar cuando el estado lo admite; intento sin permiso produce feedback y acceso a solicitudes; conflictos conservan el formulario. No implementar edición porque no existe endpoint.
+
+## 07. Administración de reservas
+
+- Pantalla `/admin/reservas` sobre `GET /api/reservas`.
+- Acciones `PUT /api/reservas/{id}/confirmar`, `/rechazar`, `/cancelar` y `/finalizar`.
+- Matriz visual basada en el estado devuelto; el backend vuelve a validar cada transición.
+
+| Estado | Transiciones disponibles |
+|---|---|
+| Solicitada | Confirmada o Rechazada por Administrador; Cancelada por propietario o Administrador |
+| Confirmada | Finalizada por Administrador; Cancelada por propietario o Administrador |
+| Rechazada, Cancelada, Finalizada | Ninguna |
+
+**Aceptación:** cada transición permitida actualiza la lista; una transición prohibida o concurrente muestra el rechazo y permite refrescar datos; los estados terminales no presentan acciones de transición.
+
+## 08. Evaluación climática
+
+- Sección bajo una reserva visible al propietario o al administrador.
+- Consumir `GET /api/reservas/{id}/evaluacion-climatica`; la ubicación y configuración pertenecen al backend, no se envían como selector inventado desde React.
+- Mostrar ubicación, fecha/horario, zona horaria, probabilidades por hora, máximo, umbral y advertencia/orientación devueltos.
+- Tratar 422 como imposibilidad de evaluar esa fecha/horario; 502/503/504 como indisponibilidad de integración con mensaje público seguro. No eludir la sanitización global de 5xx para mostrar el cuerpo del proveedor.
+
+**Aceptación:** un pronóstico real se muestra correctamente y una indisponibilidad no bloquea la consulta ni modifica el estado de la reserva. Ninguna clave de WeatherAPI aparece en variables VITE, navegador o repositorio frontend.
+
+## 09. Documentos
+
+- Pantalla `/documentos`. `GET /api/documentos`, `POST /api/documentos` multipart con campo `archivo`, `GET /api/documentos/{id}/contenido`, `DELETE /api/documentos/{id}`.
+- Ampliar el cliente HTTP centralizado para `FormData` y descarga binaria. No serializar archivos como JSON ni fijar manualmente el boundary de `Content-Type`; conservar bearer, tratamiento de errores y protección de sesión.
+- Descargar mediante respuesta Blob, nombre seguro y liberación de URL temporal. Evitar renderizar archivos no confiables como HTML de la aplicación.
+- Presentar nombre, tipo, tamaño y fecha; confirmar eliminación lógica y actualizar la lista. El límite predeterminado del servicio es 10 MiB; comprobar la configuración efectiva antes de anunciarlo como límite del entorno. Manejar 413.
+- Las restricciones de propietario/administrador se aplican en servidor. La asociación documento-reserva es opcional en RF-NEG-10 y no está implementada en este contrato.
+
+**Aceptación:** subir, listar y descargar conserva el contenido; eliminación devuelve 204; archivo ajeno queda protegido; los errores de descarga se procesan antes de convertir la respuesta en archivo.
+
+## 10. Notificaciones y preferencia de correo
+
+- Pantalla `/notificaciones` con filtro todas/leídas/no leídas.
+- Consulta: `GET /api/notificaciones` con `leida=true` o `false` cuando corresponda.
+- Lectura: `PUT /api/notificaciones/{id}/leida`. No usar la antigua ruta propuesta `/leer`.
+- Preferencia en perfil: `GET` y `PUT /api/usuarios/yo/notificaciones-correo`, cuerpo `{ habilitado }`.
+- Mostrar eventos existentes: solicitud creada/aprobada/rechazada y reserva confirmada. No prometer notificaciones para cada cambio de reserva.
+- La preferencia controla correos de notificación; no debe presentarse como cancelación de correos necesarios para activación o recuperación. No modificar retroactivamente la cola.
+
+**Aceptación:** los eventos reales llegan a sus destinatarios; marcar leída actualiza el filtro; un usuario no puede marcar una ajena; desactivar correo conserva la notificación en sistema. Empezar con refresco explícito; tiempo real y WebSockets quedan fuera.
+
+## 11. Administración de usuarios
+
+- Pantalla `/admin/usuarios` sobre `GET /api/usuarios`.
+- Cambiar rol: `PUT /api/usuarios/{id}/rol` con `{ rol }`. Cambiar activación: `PUT .../{id}/estado` con `{ activo }`.
+- Evitar autodesactivación en la interfaz y manejar el rechazo real del servidor.
+- La acción actual `PUT /api/usuarios/{id}/contrasena` genera y encola un código de recuperación. Etiquetarla según ese comportamiento, por ejemplo “Enviar código de restablecimiento”.
+- RF-CA-13 exige impedir inmediatamente el uso de la contraseña anterior, sin depender del correo, y auditar la acción. El servicio revisado no realiza esas operaciones al emitir el código. Abrir tarea backend separada y no declarar ese requisito completado mediante la pantalla.
+
+**Aceptación:** Estándar recibe 403 ante operaciones administrativas; cambios se reflejan tras refresco; no se muestran contraseñas ni códigos. El cambio de rol del usuario actual no deja controles privilegiados habilitados indefinidamente con identidad antigua.
+
+## 12. Cola de correos
+
+- Pantalla `/admin/correos` y detalle sobre `GET /api/correos` y `GET /api/correos/{id}`.
+- Mostrar destinatario, asunto, estado, intentos, creación, envío y error público cuando corresponda. No hay endpoint de cuerpo del correo, reintento manual ni envío desde esta pantalla.
+- Verificar el tratamiento de `{ error: "..." }` en el 404 del detalle: el cliente común puede requerir reconocer esa clave como mensaje controlado o usar su mensaje genérico.
+- El envío, credenciales SMTP y política de reintentos pertenecen al backend. Los filtros locales deben identificarse como filtros sobre datos cargados: no hay que asumir paginación o filtros remotos inexistentes.
+
+**Aceptación:** un Administrador puede seguir la evolución de un correo; un Estándar no consulta cola ni detalle; no aparecen cuerpos, códigos de recuperación ni configuración privada de SMTP.
+
+## 13. Reportes
+
+- Pantalla `/reportes` con dos vistas: solicitudes por estado y reservas por espacio.
+- `GET /api/reportes/solicitudes-por-estado?desde=YYYY-MM-DD&hasta=YYYY-MM-DD`.
+- `GET /api/reportes/reservas-por-espacio?desde=YYYY-MM-DD&hasta=YYYY-MM-DD`.
+- Fechas obligatorias, rango inclusivo y `desde <= hasta`. Core filtra creación por días UTC; reservas usa la fecha de calendario de la reserva. Explicar estas bases cuando afecten la lectura.
+- Consumir agregados del servidor: Core devuelve grupos por estado y total; negocio devuelve cantidad, horas totales y duración promedio por espacio, además de totales. El reporte de reservas contempla Confirmadas y Finalizadas.
+- Administrador ve datos globales y Estándar solo propios. Presentar tabla accesible; agregar gráfico de barras si ayuda. No calcular ocupación porcentual sin capacidad/horas disponibles ni reagrupar listados como sustituto del reporte.
+
+**Aceptación:** datos de prueba conocidos producen grupos y totales esperados; cambiar fechas modifica resultados; sin datos se presenta estado vacío; una petición anterior lenta no sobreescribe el rango más reciente.
+
+## Pendientes de backend y decisiones compartidas
+
+| Tema | Evidencia o limitación | Consecuencia |
+|---|---|---|
+| Activación y correo | Rutas raíz `/activar`; frontend usa proxy `/api` | Resolver URL pública y proxy/CORS antes de cerrar bloque 02 |
+| Restablecimiento forzado | Solo emite código y encola correo | RF-CA-13 pendiente; no simular invalidación con una etiqueta |
+| Auditoría | No se identificó controlador de consulta de auditoría en esta versión | La pantalla de auditoría requiere API y datos; no forma parte de los bloques ejecutables actuales |
+| Cuatro entidades de negocio relacionadas | RF-NEG-01 exige modelo persistente, no cuatro pantallas o entidades Core | Verificación y posible ampliación backend separada; este plan no certifica su cumplimiento |
+| Motivo del rechazo | No está en la proyección de solicitudes listadas | Ampliar DTO si debe permanecer consultable tras recarga |
+| Permisos efectivos | Identidad no devuelve capacidades concedidas | Manejar 403 y evitar inferencias de autorización irrevocables en UI |
+| Catálogo/disponibilidad de espacios | No hay endpoints dedicados | Usar contrato de espacio textual; catálogo/calendario requiere otro alcance |
+
+## Reglas de implementación y cierre de cada PR
+
+1. Un bloque funcional por rama; commits con propósito único. Incluir tipos, servicios, UI, pruebas relevantes y documentación del bloque no rompe la atomicidad si forman una sola entrega coherente. Separar refactorizaciones ajenas.
+2. Organizar por funcionalidad bajo `features/`, con componentes y servicios propios; compartir transporte/configuración/UI donde exista reutilización real. Mantener la arquitectura headless: React consume API, sin EF, SMTP, credenciales de proveedor ni reglas autoritativas de servidor.
+3. Reutilizar sesión en memoria; sin localStorage, IndexedDB, cookies JavaScript o refresh tokens inventados. Limpiar datos de funcionalidades al logout. Ignorar o cancelar respuestas antiguas al cambiar sesión, filtros o entidad.
+4. Formularios en español con etiquetas, foco visible, errores por campo, progreso y bloqueo de doble envío. Incluir estados cargando, vacío, error y éxito en cada consulta.
+5. Ejecutar `npm test`, `npm run lint` y `npm run build`. Añadir pruebas significativas para contratos, autorización visible, estados y concurrencia nueva; no confundir mocks con integración real.
+6. Ejecutar el recorrido específico del bloque contra API .NET local y navegador, con cuentas de prueba: Estándar activo, inactivo, usuario sin permiso y Administrador distinto del solicitante; usar otro Administrador si se prueba autoaprobación. Confirmar códigos HTTP sin guardar credenciales/tokens en evidencias.
+7. Documentar lo observado, lo no probado y cualquier dependencia backend. No declarar todo el módulo aprobado si solo compiló.
+
+## Próximo paso concreto
+
+Confirmar la fusión del PR de login, actualizar `main` y abrir `feature/frontend-navigation`. Entregar únicamente bloque 01 con contratos vigentes y navegación mínima. Después iniciar registro/activación con la estrategia de URL resuelta; evitar pedir al agente implementar el plan completo en una sola ejecución.
