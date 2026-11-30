@@ -19,6 +19,8 @@ import { ProfileView } from './features/auth/components/ProfileView.tsx'
 import { RecoverPasswordView } from './features/auth/components/RecoverPasswordView.tsx'
 import { RegisterView } from './features/auth/components/RegisterView.tsx'
 import { ResetPasswordView } from './features/auth/components/ResetPasswordView.tsx'
+import { AdminPermissionsView } from './features/permisos/components/AdminPermissionsView.tsx'
+import { MyPermissionsView } from './features/permisos/components/MyPermissionsView.tsx'
 
 function App() {
   const { status, usuario } = useAuth()
@@ -59,6 +61,10 @@ function App() {
       contenido = <HomeView />
     } else if (rutaEfectiva === '/perfil') {
       contenido = <ProfileView />
+    } else if (rutaEfectiva === '/permisos') {
+      contenido = <MyPermissionsView />
+    } else if (rutaEfectiva === '/admin/permisos') {
+      contenido = <AdminPermissionsView />
     } else if (definicion) {
       contenido = <PendingRouteView definicion={definicion} />
     }

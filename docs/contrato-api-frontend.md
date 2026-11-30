@@ -55,13 +55,13 @@ Catálogo vigente en el servidor: `CrearReserva`. El rol `Administrador` posee e
 
 | Método y ruta | Acceso | Entrada (Request) | Respuesta / Notas verificadas |
 | --- | --- | --- | --- |
-| `POST /api/solicitudes-permisos` | Autenticado | `{ permiso: "CrearReserva" }` | `201` crea solicitud en estado `Pendiente`. `409` ante solicitud `Pendiente` existente; `400` ante permiso ya otorgado explícitamente o permiso inválido. |
-| `GET /api/solicitudes-permisos/mias` | Autenticado | — | Lista de solicitudes propias con proyección `{ id, solicitanteId, permiso, estado, creadaEn }`. |
-| `GET /api/solicitudes-permisos/pendientes` | Administrador | — | Lista de solicitudes en estado `Pendiente` con proyección `{ id, solicitanteId, permiso, estado, creadaEn }`. |
-| `PUT /api/solicitudes-permisos/{id}/aprobar` | Administrador | — | Aprueba, otorga el permiso y persiste estado final `Aplicada`. `403` si el administrador intenta aprobar su propia solicitud (`solicitanteId === usuario.id`, RF-GP-07). `409` si no está `Pendiente`. |
-| `PUT /api/solicitudes-permisos/{id}/rechazar` | Administrador | `{ motivo }` | Rechaza solicitud `Pendiente` dejando estado `Rechazada`. Exige `motivo` no vacío (`400`). `403` si intenta rechazar su propia solicitud (RF-GP-07). |
+| `POST /api/solicitudes-permisos` | Autenticado | `{ permiso: "CrearReserva" }` | `201` crea solicitud en estado `Pendiente` y devuelve `{ id, permiso, estado, mensaje }`. `409` ante solicitud `Pendiente` existente (`{ mensaje }`); `400` ante permiso ya otorgado explícitamente o permiso inválido (`{ mensaje }`). |
+| `GET /api/solicitudes-permisos/mias` | Autenticado | — | `200` con arreglo de solicitudes propias en proyección `{ id, solicitanteId, permiso, estado, creadaEn }`. EF Core / SQL Server serializa `creadaEn` como `DateTime` UTC sin sufijo `Z` (`"YYYY-MM-DDTHH:mm:ss.fffffff"`); el cliente normaliza el instante como UTC para formatearlo en `America/Santo_Domingo`. |
+| `GET /api/solicitudes-permisos/pendientes` | Administrador | — | `200` con arreglo de solicitudes en estado `Pendiente` en proyección `{ id, solicitanteId, permiso, estado, creadaEn }` (`403` si el usuario es `Estandar`). |
+| `PUT /api/solicitudes-permisos/{id}/aprobar` | Administrador | — | `200` con `{ id, estado: "Aplicada", mensaje }`: aprueba, otorga el permiso y persiste estado final `Aplicada`. `403` si el administrador intenta aprobar su propia solicitud (`solicitanteId === usuario.id`, RF-GP-07). `404` si no existe; `409` si ya no está `Pendiente`. |
+| `PUT /api/solicitudes-permisos/{id}/rechazar` | Administrador | `{ motivo }` | `200` con `{ id, estado: "Rechazada", motivo, mensaje }`: rechaza solicitud `Pendiente` dejando estado `Rechazada`. Exige `motivo` no vacío (`400`). `403` si intenta rechazar su propia solicitud (RF-GP-07); `404` si no existe; `409` si ya no está `Pendiente`. |
 
-> **Limitación registrada del contrato de lectura:** La proyección de los listados de solicitudes no incluye `motivoRechazo`, `aprobadorId` ni `resueltaEn`. No inventar estos campos en cliente.
+> **Limitación registrada del contrato de lectura:** La proyección de los listados de solicitudes (`GET /mias` y `GET /pendientes`) no incluye `motivoRechazo`, `aprobadorId` ni `resueltaEn` (aunque `PUT /rechazar` sí devuelve `motivo` en la respuesta inmediata de la operación). No inventar estos campos en las tablas de listado.
 
 ---
 

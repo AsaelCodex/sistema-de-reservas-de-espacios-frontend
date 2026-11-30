@@ -20,7 +20,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | 02 | `feature/frontend-registration` | Registro, activación y reenvío | 01 y decisión de ruta de activación | Validado |
 | 03 | `feature/frontend-password-recovery` | Recuperación y canje de código | 01 | Validado |
 | 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 | Validado |
-| 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 | Pendiente |
+| 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 | Validado |
 | 06 | `feature/frontend-reservations` | Crear, consultar y cancelar reservas propias | 05 para el recorrido de permiso concedido | Pendiente |
 | 07 | `feature/frontend-reservations-admin` | Gestión de estados de reservas por administrador | 06 | Pendiente |
 | 08 | `feature/frontend-weather` | Evaluación climática de una reserva | 06 | Pendiente |
@@ -148,6 +148,8 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## 05. Solicitudes de permisos
 
+**Estado:** Validado.
+
 - Pantallas `/permisos` y `/admin/permisos`.
 - Crear: `POST /api/solicitudes-permisos` con `{ permiso: "CrearReserva" }`.
 - Listar: `GET /api/solicitudes-permisos/mias` y `GET /api/solicitudes-permisos/pendientes` para administrador.
@@ -156,6 +158,27 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 - La proyección de listas contiene `id`, `solicitanteId`, `permiso`, `estado` y `creadaEn`; no devuelve motivo ni identidad del resolutor. Si se exige consultar el motivo después de recargar, solicitar ampliar el contrato de lectura.
 
 **Aceptación:** Estándar solicita → otro usuario Administrador aprueba/rechaza → se actualizan ambas vistas; nadie resuelve su propia solicitud; dobles envíos y respuestas tardías no alteran resultados actuales. La ausencia de un endpoint de capacidades impide presentar el historial como autorización infalible: una operación denegada debe manejar 403.
+
+**Verificaciones ejecutadas:**
+- **Pruebas automatizadas (`node --test`), linter y compilación:** `npm test` (46 pruebas aprobadas en 5 suites, incluyendo 5 pruebas nuevas en `src/features/permisos/permisosService.test.ts` para validación en ejecución de la proyección `{ id, solicitanteId, permiso, estado, creadaEn }` y normalización de `creadaEn` UTC con o sin sufijo `Z`, peticiones autenticadas `POST /api/solicitudes-permisos`, `GET /mias`, `GET /pendientes`, `PUT /aprobar` y `PUT /rechazar`, detección de solicitud propia `solicitanteId === usuario.id`, clasificación de errores `400`/`401`/`403`/`404`/`409` y descarte de respuestas tardías ante consultas obsoletas o cambio de sesión), `npm run lint` (0 errores) y `npm run build` (`tsc -b && vite build` exitoso).
+- **Recorrido real ejecutado en navegador (Chrome) contra la API .NET en Docker (`http://localhost:5137` a través del proxy de Vite en `http://localhost:5173`) usando cuentas de prueba propias:**
+  1. Sin sesión, `/permisos` y `/admin/permisos` redirigen a `/login`.
+  2. Un usuario `Estandar` consulta únicamente sus propias solicitudes en `/permisos` (aislado de solicitudes creadas por otros usuarios).
+  3. Creación de solicitud `{ permiso: "CrearReserva" }` (`POST /api/solicitudes-permisos` → `201`, `auth: true`) con prueba de doble clic síncrono (una sola petición emitida) y actualización automática del listado mostrando estado `Pendiente`.
+  4. Repetir la creación mientras existe una solicitud `Pendiente` recibe `409 Conflict` (`solicitud_pendiente_duplicada`).
+  5. Un usuario `Estandar` no ve el enlace administrativo y al navegar a `/admin/permisos` recibe la vista 403 de acceso denegado conservando su sesión.
+  6. Otro usuario `Administrador` aprueba la solicitud pendiente (`PUT /api/solicitudes-permisos/{id}/aprobar` → `200`); la solicitud desaparece de `/admin/permisos` y el solicitante observa el estado final `Aplicada` al actualizar `/permisos`.
+  7. Solicitar nuevamente `CrearReserva` cuando el permiso ya fue otorgado explícitamente recibe `400 Bad Request` (`permiso_ya_otorgado`).
+  8. Una segunda solicitud es rechazada con confirmación y motivo obligatorio (`PUT /api/solicitudes-permisos/{id}/rechazar` → `200`, validando rechazo local ante motivo vacío y renderizando el motivo con caracteres `<img ...>` como texto plano literal, nunca como HTML); el solicitante observa el estado `Rechazada`.
+  9. La solicitud propia de un Administrador (`solicitanteId === usuario.id`) muestra los botones de aprobar y rechazar deshabilitados con aviso explícito (RF-GP-07) y la invocación al servidor también es rechazada con `403 Forbidden` conservando la sesión.
+  10. Resolución concurrente desde dos sesiones de Administrador: cuando la primera sesión aprueba (`200`), el intento de confirmación en la segunda sesión recibe `409 Conflict` (`conflicto_estado`), no muestra un éxito falso y actualiza el listado de pendientes.
+  11. Cerrar sesión y cambiar de usuario limpia los listados y estados de la cuenta anterior.
+  12. Bloqueo de doble clic, asociación de etiquetas/foco por teclado y adaptación móvil (`375x667`) sin desbordamiento horizontal en `/permisos` y `/admin/permisos`.
+
+**Limitaciones conocidas:**
+- **Proyección de lectura en listados (`GET /mias` y `GET /pendientes`):** devuelve `{ id, solicitanteId, permiso, estado, creadaEn }` y no incluye `motivoRechazo`, `aprobadorId` ni `resueltaEn` (ni nombre/correo del solicitante). Aunque `PUT /api/solicitudes-permisos/{id}/rechazar` devuelve `{ id, estado, motivo, mensaje }` en la respuesta inmediata de la operación, el motivo no persiste en la proyección de los listados al recargar.
+- **Formato de `creadaEn` en la API vigente:** EF Core serializa `DateTime` UTC leído desde SQL Server sin sufijo `Z` (`"YYYY-MM-DDTHH:mm:ss.fffffff"`), a diferencia de `vencimiento` en `POST /api/sesiones` que sí incluye `Z`. El validador del módulo de permisos acepta ambos formatos ISO-8601 y normaliza los valores sin zona explícita como UTC (`Z`) para mostrarlos en `America/Santo_Domingo`.
+- **Historial vs. permisos efectivos:** `GET /api/usuarios/yo` no devuelve las capacidades concedidas; la pantalla `/permisos` advierte explícitamente que el listado es un historial de solicitudes y que la autorización efectiva la decide el servidor en cada operación.
 
 ## 06. Reservas propias
 
@@ -266,4 +289,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Publicar la rama `feature/frontend-profile` y abrir su PR; después del merge en `main`, iniciar el bloque 05: solicitudes de permisos (`feature/frontend-permissions`).
+Publicar la rama `feature/frontend-permissions` y abrir su PR; después del merge en `main`, iniciar el bloque 06: reservas propias (`feature/frontend-reservations`).
