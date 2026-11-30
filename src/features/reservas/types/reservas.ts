@@ -95,9 +95,14 @@ export interface ErrorReservasClasificado {
 }
 
 const FECHA_RESPUESTA_REGEX = /^(\d{4}-\d{2}-\d{2})T00:00:00$/
-const HORA_RESPUESTA_REGEX = /^\d{2}:\d{2}:\d{2}$/
+const HORA_RESPUESTA_REGEX = /^\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?$/
 const FECHA_CALENDARIO_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/
-const HORA_TIMESPAN_REGEX = /^(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d{1,7})?$/
+const HORA_TIMESPAN_REGEX = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,7}))?)?$/
+
+/**
+ * 1 segundo = 10_000_000 ticks de 100 nanosegundos en System.TimeSpan de .NET.
+ */
+const TICKS_POR_SEGUNDO = 10_000_000
 
 export function esEstadoReserva(valor: unknown): valor is EstadoReserva {
   return (
@@ -147,10 +152,12 @@ export function esFechaCalendarioValida(valor: string): boolean {
 }
 
 /**
- * Convierte una hora en formato `HH:mm` o `HH:mm:ss` (compatible con `TimeSpan`)
- * a segundos desde las `00:00:00`, validando que cumpla `00:00:00 <= hora < 24:00:00`.
+ * Convierte una hora en formato `HH:mm`, `HH:mm:ss` o `HH:mm:ss.fffffff`
+ * (compatible con `System.TimeSpan` de .NET, con hasta 7 dígitos de fracción)
+ * a ticks enteros de 100 ns desde las `00:00:00`, validando `00:00:00 <= hora < 24:00:00`
+ * sin pérdida de precisión por punto flotante.
  */
-export function parsearSegundosHoraReserva(valor: string): number | null {
+export function parsearTicksHoraReserva(valor: string): number | null {
   const trimmed = valor.trim()
   const match = HORA_TIMESPAN_REGEX.exec(trimmed)
   if (!match) {
@@ -160,6 +167,9 @@ export function parsearSegundosHoraReserva(valor: string): number | null {
   const hours = Number(match[1])
   const minutes = Number(match[2])
   const seconds = match[3] !== undefined ? Number(match[3]) : 0
+  const fractionDigits = match[4] ?? ''
+  const fractionTicks =
+    fractionDigits !== '' ? Number(fractionDigits.padEnd(7, '0')) : 0
 
   if (
     hours < 0 ||
@@ -167,17 +177,32 @@ export function parsearSegundosHoraReserva(valor: string): number | null {
     minutes < 0 ||
     minutes > 59 ||
     seconds < 0 ||
-    seconds > 59
+    seconds > 59 ||
+    fractionTicks < 0 ||
+    fractionTicks >= TICKS_POR_SEGUNDO
   ) {
     return null
   }
 
-  return hours * 3600 + minutes * 60 + seconds
+  return (hours * 3600 + minutes * 60 + seconds) * TICKS_POR_SEGUNDO + fractionTicks
 }
 
 /**
- * Normaliza una hora de formulario (`HH:mm` o `HH:mm:ss`) al formato compatible con
- * `System.TimeSpan` de .NET (`HH:mm:ss`, por ejemplo `"09:00:00"`).
+ * Convierte una hora compatible con `TimeSpan` a segundos desde las `00:00:00`,
+ * conservando la fracción de hasta 7 dígitos cuando está presente.
+ */
+export function parsearSegundosHoraReserva(valor: string): number | null {
+  const ticks = parsearTicksHoraReserva(valor)
+  if (ticks === null) {
+    return null
+  }
+  return ticks / TICKS_POR_SEGUNDO
+}
+
+/**
+ * Normaliza una hora (`HH:mm`, `HH:mm:ss` o `HH:mm:ss.fffffff`) al formato
+ * compatible con `System.TimeSpan` de .NET (`HH:mm:ss` o `HH:mm:ss.fffffff`),
+ * conservando íntegramente cualquier fracción de hasta 7 dígitos sin truncarla.
  */
 export function normalizarHoraTimeSpan(valor: string): string | null {
   const trimmed = valor.trim()
@@ -186,15 +211,16 @@ export function normalizarHoraTimeSpan(valor: string): string | null {
     return null
   }
 
-  const segundosTotales = parsearSegundosHoraReserva(trimmed)
-  if (segundosTotales === null) {
+  const ticks = parsearTicksHoraReserva(trimmed)
+  if (ticks === null) {
     return null
   }
 
   const hh = match[1]
   const mm = match[2]
   const ss = match[3] ?? '00'
-  return `${hh}:${mm}:${ss}`
+  const frac = match[4]
+  return frac !== undefined ? `${hh}:${mm}:${ss}.${frac}` : `${hh}:${mm}:${ss}`
 }
 
 /**
@@ -277,29 +303,29 @@ export function validarFormularioCrearReserva(entrada: {
     : null
   const horaFinTimeSpan = horaFinRaw ? normalizarHoraTimeSpan(horaFinRaw) : null
 
-  const segundosInicio = horaInicioRaw
-    ? parsearSegundosHoraReserva(horaInicioRaw)
+  const ticksInicio = horaInicioRaw
+    ? parsearTicksHoraReserva(horaInicioRaw)
     : null
-  const segundosFin = horaFinRaw ? parsearSegundosHoraReserva(horaFinRaw) : null
+  const ticksFin = horaFinRaw ? parsearTicksHoraReserva(horaFinRaw) : null
 
   if (!horaInicioRaw) {
     erroresCampos.horaInicio = 'La hora de inicio es obligatoria.'
-  } else if (horaInicioTimeSpan === null || segundosInicio === null) {
+  } else if (horaInicioTimeSpan === null || ticksInicio === null) {
     erroresCampos.horaInicio =
       'Ingresa una hora de inicio válida entre 00:00 y 23:59.'
   }
 
   if (!horaFinRaw) {
     erroresCampos.horaFin = 'La hora de fin es obligatoria.'
-  } else if (horaFinTimeSpan === null || segundosFin === null) {
+  } else if (horaFinTimeSpan === null || ticksFin === null) {
     erroresCampos.horaFin =
       'Ingresa una hora de fin válida entre 00:00 y 23:59.'
   }
 
   if (
-    segundosInicio !== null &&
-    segundosFin !== null &&
-    segundosInicio >= segundosFin
+    ticksInicio !== null &&
+    ticksFin !== null &&
+    ticksInicio >= ticksFin
   ) {
     erroresCampos.horaFin =
       'La hora de inicio debe ser menor que la hora de fin en el mismo día (00:00 <= HoraInicio < HoraFin < 24:00).'
@@ -359,7 +385,7 @@ export function validarReservaItem(data: unknown): ReservaItem {
     )
   }
 
-  // `horaInicio` y `horaFin` son TimeSpan serializados como hh:mm:ss.
+  // `horaInicio` y `horaFin` son TimeSpan serializados como hh:mm:ss o hh:mm:ss.fffffff.
   const horaInicioRaw =
     typeof record.horaInicio === 'string' ? record.horaInicio : ''
   const horaFinRaw = typeof record.horaFin === 'string' ? record.horaFin : ''
@@ -367,20 +393,22 @@ export function validarReservaItem(data: unknown): ReservaItem {
     !HORA_RESPUESTA_REGEX.test(horaInicioRaw) ||
     !HORA_RESPUESTA_REGEX.test(horaFinRaw)
   ) {
-    throw new Error('La reserva no contiene horas con el formato hh:mm:ss esperado.')
+    throw new Error(
+      'La reserva no contiene horas con el formato TimeSpan hh:mm:ss(.fffffff) esperado.'
+    )
   }
 
   const horaInicio = normalizarHoraTimeSpan(horaInicioRaw)
   const horaFin = normalizarHoraTimeSpan(horaFinRaw)
-  const segInicio = parsearSegundosHoraReserva(horaInicioRaw)
-  const segFin = parsearSegundosHoraReserva(horaFinRaw)
+  const ticksInicio = parsearTicksHoraReserva(horaInicioRaw)
+  const ticksFin = parsearTicksHoraReserva(horaFinRaw)
 
   if (
     !horaInicio ||
     !horaFin ||
-    segInicio === null ||
-    segFin === null ||
-    segInicio >= segFin
+    ticksInicio === null ||
+    ticksFin === null ||
+    ticksInicio >= ticksFin
   ) {
     throw new Error('La reserva no contiene un horario válido.')
   }

@@ -269,11 +269,12 @@ no renombrarlos sin un adaptador explícito y comprobado.
     `horaInicio < horaFin` compatibles con `TimeSpan` dentro de `00:00..24:00`) y
     devuelve `201` con la proyección directa `{ id, usuarioId, espacio, fecha, horaInicio, horaFin, estado, creadaEn }`
     (donde `fecha` se serializa como `"YYYY-MM-DDT00:00:00"`, `horaInicio`/`horaFin` como
-    `"HH:mm:ss"`, y `creadaEn` como UTC con o sin sufijo `Z`), o códigos `400`, `401`,
-    `403`, `409` o `503` (`docs/contrato-negocio.md`); `GET /api/reservas/mias` devuelve
-    un arreglo con esa misma proyección y `PUT /api/reservas/{id}/cancelar` devuelve `200`
-    con la reserva en estado `"Cancelada"` (`403` si no es propietario ni Administrador,
-    `404` si no existe, `409` si ya está en estado terminal).
+    `TimeSpan` `"HH:mm:ss"` o `"HH:mm:ss.fffffff"` con fracción opcional de hasta 7 dígitos,
+    y `creadaEn` como UTC con o sin sufijo `Z`), o códigos `400`, `401`, `403`, `409` o `503`
+    (`docs/contrato-negocio.md`); `GET /api/reservas/mias` devuelve un arreglo con esa misma
+    proyección y `PUT /api/reservas/{id}/cancelar` devuelve `200` con la reserva en estado
+    `"Cancelada"` (`403` si no es propietario ni Administrador, `404` si no existe, `409` si
+    ya está en estado terminal).
 - **Pendiente de decisión de transporte / backend:**
   - Endpoint de consulta de auditoría (no expuesto en la versión revisada del backend).
 

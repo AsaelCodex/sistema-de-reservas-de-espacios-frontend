@@ -25,6 +25,8 @@ import {
   formatearHoraCalendario,
   LONGITUD_MAXIMA_ESPACIO_RESERVA,
   normalizarHoraTimeSpan,
+  parsearSegundosHoraReserva,
+  parsearTicksHoraReserva,
   puedeCancelarReservaPropia,
   validarFormularioCrearReserva,
   validarListaReservas,
@@ -630,5 +632,220 @@ describe('reservasService y contratos de reservas propias (Bloque 06)', () => {
     opActiva = 2
     resolverAntigua(jsonResponse(200, []))
     assert.equal(await promesaAntigua, null)
+  })
+
+  it('regresión 1: valida listado con una reserva de segundos enteros y otra con fracciones de TimeSpan', async () => {
+    await autenticarUsuarioPrueba({
+      id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      nombre: 'Laura Estándar',
+      correo: 'laura@itla.edu.do',
+      rol: 'Estandar',
+      token: 'token-laura-frac',
+    })
+
+    const mias = await consultarReservasPropias({
+      config: testConfig,
+      fetchImpl: async () =>
+        jsonResponse(200, [
+          {
+            id: '11111111-1111-1111-1111-111111111111',
+            usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+            espacio: 'LAB-ENTEROS',
+            fecha: '2026-12-20T00:00:00',
+            horaInicio: '08:00:00',
+            horaFin: '10:00:00',
+            estado: 'Solicitada',
+            creadaEn: '2026-11-30T21:00:00',
+          },
+          {
+            id: '22222222-2222-2222-2222-222222222222',
+            usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+            espacio: 'LAB-FRACCIONES',
+            fecha: '2026-12-20T00:00:00',
+            horaInicio: '10:15:30.125',
+            horaFin: '12:45:59.9876543',
+            estado: 'Confirmada',
+            creadaEn: '2026-11-30T21:05:00Z',
+          },
+        ]),
+    })
+
+    assert.equal(mias.length, 2)
+    assert.equal(mias[0]?.horaInicio, '08:00:00')
+    assert.equal(mias[0]?.horaFin, '10:00:00')
+    assert.equal(formatearHoraCalendario(mias[0]!.horaInicio), '08:00')
+    assert.equal(mias[1]?.horaInicio, '10:15:30.125')
+    assert.equal(mias[1]?.horaFin, '12:45:59.9876543')
+    assert.equal(
+      formatearHoraCalendario(mias[1]!.horaFin),
+      '12:45:59.9876543'
+    )
+  })
+
+  it('regresión 2: normaliza y envía horarios con fracción sin pérdida de precisión ni truncamiento', async () => {
+    assert.equal(normalizarHoraTimeSpan('09:30'), '09:30:00')
+    assert.equal(normalizarHoraTimeSpan('09:30:15'), '09:30:15')
+    assert.equal(normalizarHoraTimeSpan('09:30:15.5'), '09:30:15.5')
+    assert.equal(
+      normalizarHoraTimeSpan('09:30:15.1234567'),
+      '09:30:15.1234567'
+    )
+    assert.equal(
+      normalizarHoraTimeSpan('09:30:00.0000001'),
+      '09:30:00.0000001'
+    )
+    assert.equal(
+      parsearTicksHoraReserva('00:00:01.0000001'),
+      10_000_001
+    )
+    assert.equal(
+      parsearSegundosHoraReserva('00:00:01.5'),
+      1.5
+    )
+
+    const validacion = validarFormularioCrearReserva({
+      espacio: 'Laboratorio Precisión',
+      fecha: '2026-12-21',
+      horaInicio: '09:30:15.1234567',
+      horaFin: '11:00:00.7654321',
+    })
+    assert.equal(validacion.valido, true)
+    assert.deepEqual(validacion.payload, {
+      espacio: 'Laboratorio Precisión',
+      fecha: '2026-12-21',
+      horaInicio: '09:30:15.1234567',
+      horaFin: '11:00:00.7654321',
+    })
+
+    await autenticarUsuarioPrueba({
+      id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      nombre: 'Laura Estándar',
+      correo: 'laura@itla.edu.do',
+      rol: 'Estandar',
+      token: 'token-laura-prec',
+    })
+
+    let bodyEnviado = ''
+    const creada = await crearReserva(validacion.payload!, {
+      config: testConfig,
+      fetchImpl: async (_input, init) => {
+        bodyEnviado = String(init?.body ?? '')
+        return jsonResponse(201, {
+          id: '33333333-3333-3333-3333-333333333333',
+          usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+          espacio: 'LABORATORIO PRECISIÓN',
+          fecha: '2026-12-21T00:00:00',
+          horaInicio: '09:30:15.1234567',
+          horaFin: '11:00:00.7654321',
+          estado: 'Solicitada',
+          creadaEn: '2026-11-30T21:10:00Z',
+        })
+      },
+    })
+
+    assert.deepEqual(JSON.parse(bodyEnviado), {
+      espacio: 'Laboratorio Precisión',
+      fecha: '2026-12-21',
+      horaInicio: '09:30:15.1234567',
+      horaFin: '11:00:00.7654321',
+    })
+    assert.equal(creada.reserva.horaInicio, '09:30:15.1234567')
+    assert.equal(creada.reserva.horaFin, '11:00:00.7654321')
+  })
+
+  it('regresión 3: acepta inicio y fin dentro del mismo segundo cuando la fracción de fin es mayor', () => {
+    const formMismoSegundo = validarFormularioCrearReserva({
+      espacio: 'Aula Micro',
+      fecha: '2026-12-22',
+      horaInicio: '09:00:00.1234567',
+      horaFin: '09:00:00.1234568',
+    })
+    assert.equal(formMismoSegundo.valido, true)
+    assert.equal(formMismoSegundo.payload?.horaInicio, '09:00:00.1234567')
+    assert.equal(formMismoSegundo.payload?.horaFin, '09:00:00.1234568')
+
+    const itemMismoSegundo = validarReservaItem({
+      id: '44444444-4444-4444-4444-444444444444',
+      usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      espacio: 'AULA MICRO',
+      fecha: '2026-12-22T00:00:00',
+      horaInicio: '09:00:00.0000001',
+      horaFin: '09:00:00.0000002',
+      estado: 'Solicitada',
+      creadaEn: '2026-11-30T21:15:00Z',
+    })
+    assert.equal(itemMismoSegundo.horaInicio, '09:00:00.0000001')
+    assert.equal(itemMismoSegundo.horaFin, '09:00:00.0000002')
+  })
+
+  it('regresión 4: rechaza horarios iguales o invertidos (incluyendo fracciones en el mismo segundo) y formatos inválidos', () => {
+    // Mismo segundo y misma fracción (equivalentes en ticks: .5 == .5000000)
+    const igualFraccion = validarFormularioCrearReserva({
+      espacio: 'Sala X',
+      fecha: '2026-12-22',
+      horaInicio: '09:00:00.5',
+      horaFin: '09:00:00.5000000',
+    })
+    assert.equal(igualFraccion.valido, false)
+    assert.ok(igualFraccion.erroresCampos.horaFin)
+
+    // Mismo segundo pero fracción de inicio mayor que fracción de fin
+    const invertidoFraccion = validarFormularioCrearReserva({
+      espacio: 'Sala X',
+      fecha: '2026-12-22',
+      horaInicio: '09:00:00.5000001',
+      horaFin: '09:00:00.5000000',
+    })
+    assert.equal(invertidoFraccion.valido, false)
+    assert.ok(invertidoFraccion.erroresCampos.horaFin)
+
+    const baseItem = {
+      id: '55555555-5555-5555-5555-555555555555',
+      usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      espacio: 'SALA X',
+      fecha: '2026-12-22T00:00:00',
+      estado: 'Solicitada',
+      creadaEn: '2026-11-30T21:20:00Z',
+    }
+
+    assert.throws(() =>
+      validarReservaItem({
+        ...baseItem,
+        horaInicio: '09:00:00.2500000',
+        horaFin: '09:00:00.25',
+      })
+    )
+    assert.throws(() =>
+      validarReservaItem({
+        ...baseItem,
+        horaInicio: '09:00:00.3',
+        horaFin: '09:00:00.2999999',
+      })
+    )
+
+    // Formatos inválidos: más de 7 dígitos de fracción, fracción sobre HH:mm sin segundos, >= 24:00:00, minutos/segundos >= 60
+    for (const invalida of [
+      '09:00:00.12345678',
+      '09:00.5',
+      '24:00:00',
+      '23:60:00',
+      '12:00:60',
+      '-01:00:00',
+      '9:00:00',
+      '09:00:00.',
+    ]) {
+      assert.equal(
+        normalizarHoraTimeSpan(invalida),
+        null,
+        `Se esperaba null para "${invalida}"`
+      )
+      assert.throws(() =>
+        validarReservaItem({
+          ...baseItem,
+          horaInicio: invalida,
+          horaFin: '23:59:59',
+        })
+      )
+    }
   })
 })

@@ -85,7 +85,7 @@ Proyección verificada de lectura y operación (`ReservasController.Proyectar`):
 ```
 
 - `fecha` se serializa como `DateTime` sin zona (`"YYYY-MM-DDT00:00:00"` porque `CrearReservaService` persiste `fecha.Date`). El cliente extrae exclusivamente la porción de calendario `YYYY-MM-DD` sin construir un `Date` local ni aplicar conversiones UTC.
-- `horaInicio` y `horaFin` se serializan como `TimeSpan` (`"HH:mm:ss"`).
+- `horaInicio` y `horaFin` se serializan como `TimeSpan` de .NET (`"HH:mm:ss"` o `"HH:mm:ss.fffffff"` con fracción opcional de hasta 7 dígitos cuando existen ticks subsegundo). El cliente admite y conserva las fracciones de hasta 7 dígitos sin truncarlas y compara los horarios con precisión de ticks (`100 ns`).
 - `creadaEn` se serializa con sufijo `Z` en la respuesta inmediata de `POST /api/reservas` (`DateTime.UtcNow` con `DateTimeKind.Utc`) y sin sufijo `Z` al leerse desde SQL Server/EF Core en `GET /api/reservas/mias` y `PUT /api/reservas/{id}/cancelar` (`DateTimeKind.Unspecified`); el cliente normaliza ambos a UTC para presentarlos en `America/Santo_Domingo`.
 
 | Método y ruta | Acceso | Entrada (Request) | Respuesta / Notas verificadas |
