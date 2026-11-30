@@ -9,6 +9,7 @@ import { useAuth } from '../../auth/AuthContext.ts'
 import { formatearInstanteSantoDomingo } from '../../permisos/types/permisos.ts'
 import {
   ejecutarConsultaReservasGestion,
+  ejecutarEvaluacionClimaticaReserva,
   ejecutarTransicionReservaAdmin,
 } from '../reservasService.ts'
 import {
@@ -18,10 +19,13 @@ import {
   obtenerAccionesAdminReserva,
   obtenerEstadoDestinoAccionAdmin,
   type AccionTransicionReservaAdmin,
+  type ErrorEvaluacionClimaticaClasificado,
   type ErrorReservasClasificado,
   type EstadoReserva,
+  type EvaluacionClimaticaReserva,
   type ReservaItem,
 } from '../types/reservas.ts'
+import { WeatherEvaluationPanel } from './WeatherEvaluationPanel.tsx'
 
 function obtenerClaseBadgeEstadoReserva(estado: EstadoReserva): string {
   if (estado === 'Confirmada') {
@@ -117,9 +121,20 @@ export function AdminReservationsView() {
   const [ultimaTransicion, setUltimaTransicion] =
     useState<ResumenUltimaTransicionAdmin | null>(null)
 
+  const [reservaClimaSeleccionada, setReservaClimaSeleccionada] =
+    useState<ReservaItem | null>(null)
+  const [cargandoClima, setCargandoClima] = useState(false)
+  const [evaluacionClima, setEvaluacionClima] =
+    useState<EvaluacionClimaticaReserva | null>(null)
+  const [errorClima, setErrorClima] =
+    useState<ErrorEvaluacionClimaticaClasificado | null>(null)
+
   const consultaOpIdRef = useRef(0)
   const transicionOpIdRef = useRef(0)
   const procesandoAccionRef = useRef(false)
+  const climaOpIdRef = useRef(0)
+  const climaReservaIdRef = useRef<string | null>(null)
+  const climaEnVueloIdRef = useRef<string | null>(null)
   const montadoRef = useRef(true)
 
   const ejecutarCargaReservasGestion = useCallback(
@@ -142,6 +157,22 @@ export function AdminReservationsView() {
 
       if (respuesta.reservas) {
         setReservas(respuesta.reservas)
+        setReservaClimaSeleccionada((actual) => {
+          if (!actual) {
+            return null
+          }
+          const actualizada =
+            respuesta.reservas?.find((item) => item.id === actual.id) ?? null
+          if (!actualizada) {
+            climaOpIdRef.current += 1
+            climaReservaIdRef.current = null
+            climaEnVueloIdRef.current = null
+            setCargandoClima(false)
+            setEvaluacionClima(null)
+            setErrorClima(null)
+          }
+          return actualizada
+        })
         if (opciones.manual) {
           setMensajeLista(
             'Listado administrativo de reservas actualizado desde el servidor.'
@@ -194,6 +225,9 @@ export function AdminReservationsView() {
       consultaOpIdRef.current += 1
       transicionOpIdRef.current += 1
       procesandoAccionRef.current = false
+      climaOpIdRef.current += 1
+      climaReservaIdRef.current = null
+      climaEnVueloIdRef.current = null
     }
   }, [ejecutarCargaReservasGestion])
 
@@ -223,6 +257,63 @@ export function AdminReservationsView() {
       return
     }
     setAccionSeleccionada(null)
+  }
+
+  async function handleConsultarClimaReserva(reserva: ReservaItem) {
+    if (climaEnVueloIdRef.current === reserva.id) {
+      return
+    }
+
+    climaOpIdRef.current += 1
+    const opId = climaOpIdRef.current
+    climaReservaIdRef.current = reserva.id
+    climaEnVueloIdRef.current = reserva.id
+
+    setReservaClimaSeleccionada(reserva)
+    setCargandoClima(true)
+    setEvaluacionClima(null)
+    setErrorClima(null)
+
+    const respuesta = await ejecutarEvaluacionClimaticaReserva(reserva.id, {
+      sigueActivo: () =>
+        montadoRef.current &&
+        climaOpIdRef.current === opId &&
+        climaReservaIdRef.current === reserva.id,
+    })
+
+    if (
+      !montadoRef.current ||
+      climaOpIdRef.current !== opId ||
+      climaReservaIdRef.current !== reserva.id ||
+      respuesta === null
+    ) {
+      return
+    }
+
+    climaEnVueloIdRef.current = null
+    setCargandoClima(false)
+
+    if (respuesta.evaluacion) {
+      setEvaluacionClima(respuesta.evaluacion)
+      return
+    }
+
+    if (respuesta.errorEvaluacion) {
+      setErrorClima(respuesta.errorEvaluacion)
+      if (respuesta.errorEvaluacion.requiereActualizarListado) {
+        await cargarReservasGestion({ conservarResultadoTransicion: true })
+      }
+    }
+  }
+
+  function handleCerrarPanelClima() {
+    climaOpIdRef.current += 1
+    climaReservaIdRef.current = null
+    climaEnVueloIdRef.current = null
+    setReservaClimaSeleccionada(null)
+    setCargandoClima(false)
+    setEvaluacionClima(null)
+    setErrorClima(null)
   }
 
   async function handleConfirmarAccion(event: FormEvent<HTMLFormElement>) {
@@ -409,6 +500,20 @@ export function AdminReservationsView() {
         </section>
       )}
 
+      {reservaClimaSeleccionada && (
+        <WeatherEvaluationPanel
+          reserva={reservaClimaSeleccionada}
+          cargando={cargandoClima}
+          evaluacion={evaluacionClima}
+          errorEvaluacion={errorClima}
+          onReintentar={() => {
+            void handleConsultarClimaReserva(reservaClimaSeleccionada)
+          }}
+          onCerrar={handleCerrarPanelClima}
+          prefijoTestId="panel-evaluacion-climatica-admin"
+        />
+      )}
+
       <section aria-labelledby="admin-reservas-listado-titulo">
         <div className="section-toolbar">
           <div>
@@ -505,6 +610,10 @@ export function AdminReservationsView() {
                   const esPropia = item.usuarioId === usuario.id
                   const filaSeleccionada =
                     accionSeleccionada?.reserva.id === item.id
+                  const climaSeleccionado =
+                    reservaClimaSeleccionada?.id === item.id
+                  const consultandoClimaFila =
+                    climaSeleccionado && cargandoClima
 
                   return (
                     <tr
@@ -562,8 +671,22 @@ export function AdminReservationsView() {
                         <code>{item.id}</code>
                       </td>
                       <td data-label="Acciones administrativas">
-                        {acciones.length > 0 ? (
+                        <div className="table-actions-cell">
                           <div className="table-actions-row">
+                            <button
+                              type="button"
+                              className="btn-secondary btn-inline btn-sm"
+                              disabled={consultandoClimaFila}
+                              onClick={() => {
+                                void handleConsultarClimaReserva(item)
+                              }}
+                              aria-pressed={climaSeleccionado}
+                              data-testid={`btn-clima-admin-reserva-${item.id}`}
+                            >
+                              {consultandoClimaFila
+                                ? 'Consultando clima...'
+                                : 'Evaluar clima'}
+                            </button>
                             {acciones.map((accion) => {
                               const botonPrimario =
                                 accion === 'confirmar' || accion === 'finalizar'
@@ -592,16 +715,17 @@ export function AdminReservationsView() {
                               )
                             })}
                           </div>
-                        ) : (
-                          <span
-                            className="terminal-state-note"
-                            data-testid={`estado-terminal-admin-nota-${item.id}`}
-                          >
-                            {esTerminal
-                              ? 'Estado terminal (sin acciones)'
-                              : 'Sin acciones disponibles'}
-                          </span>
-                        )}
+                          {acciones.length === 0 && (
+                            <span
+                              className="terminal-state-note"
+                              data-testid={`estado-terminal-admin-nota-${item.id}`}
+                            >
+                              {esTerminal
+                                ? 'Estado terminal (sin acciones)'
+                                : 'Sin acciones disponibles'}
+                            </span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   )

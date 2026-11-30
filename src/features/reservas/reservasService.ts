@@ -6,13 +6,17 @@ import {
   clasificarErrorCancelarReserva,
   clasificarErrorConsultaReservas,
   clasificarErrorCrearReserva,
+  clasificarErrorEvaluacionClimatica,
   clasificarErrorTransicionReservaAdmin,
   normalizarHoraTimeSpan,
+  validarEvaluacionClimaticaReserva,
   validarListaReservas,
   validarReservaItem,
   type AccionTransicionReservaAdmin,
   type CrearReservaRequest,
+  type ErrorEvaluacionClimaticaClasificado,
   type ErrorReservasClasificado,
+  type EvaluacionClimaticaReserva,
   type ReservaItem,
   type ResultadoOperacionReserva,
 } from './types/reservas.ts'
@@ -191,6 +195,40 @@ export async function finalizarReserva(
   options: ReservasOperationOptions = {}
 ): Promise<ResultadoOperacionReserva> {
   return transicionarReservaAdmin(reservaId, 'finalizar', options)
+}
+
+/**
+ * Consulta la evaluación climática de una reserva persistida (P4-03, RD-06, RD-07, RD-08).
+ * - Invoca `GET /api/reservas/{id}/evaluacion-climatica` con `auth: true`.
+ * - La ubicación y configuración del proveedor pertenecen al backend; no envía parámetros adicionales.
+ * - Es una operación de lectura: no modifica el estado de la reserva.
+ */
+export async function consultarEvaluacionClimaticaReserva(
+  reservaId: string,
+  options: ReservasOperationOptions = {}
+): Promise<EvaluacionClimaticaReserva> {
+  const idLimpio = encodeURIComponent(reservaId.trim())
+  const raw = await httpRequest<unknown>(
+    `/api/reservas/${idLimpio}/evaluacion-climatica`,
+    {
+      method: 'GET',
+      auth: true,
+      fetchImpl: options.fetchImpl,
+      config: options.config,
+      signal: options.signal,
+    }
+  )
+
+  const evaluacion = validarEvaluacionClimaticaReserva(raw)
+  if (
+    evaluacion.reservaId.toLowerCase() !== reservaId.trim().toLowerCase()
+  ) {
+    throw new Error(
+      'La evaluación climática devuelta no corresponde a la reserva solicitada.'
+    )
+  }
+
+  return evaluacion
 }
 
 export interface ResultadoConsultaReservasCoordinada {
@@ -389,6 +427,53 @@ export async function ejecutarTransicionReservaAdmin(
     return {
       resultado: null,
       errorAccion: clasificarErrorTransicionReservaAdmin(error, accion),
+    }
+  }
+}
+
+export interface ResultadoEvaluacionClimaticaCoordinada {
+  readonly evaluacion: EvaluacionClimaticaReserva | null
+  readonly errorEvaluacion: ErrorEvaluacionClimaticaClasificado | null
+}
+
+/**
+ * Ejecuta la consulta de evaluación climática de una reserva (`GET /api/reservas/{id}/evaluacion-climatica`)
+ * protegida contra respuestas obsoletas al cambiar de reserva seleccionada, cerrar la vista
+ * o cerrar/cambiar la sesión activa.
+ */
+export async function ejecutarEvaluacionClimaticaReserva(
+  reservaId: string,
+  contexto: ContextoOperacionReservas,
+  options: ReservasOperationOptions = {}
+): Promise<ResultadoEvaluacionClimaticaCoordinada | null> {
+  const sesionOrigen = capturarIdentidadSesionActiva()
+
+  try {
+    const evaluacion = await consultarEvaluacionClimaticaReserva(
+      reservaId,
+      options
+    )
+
+    if (!sigueMismaSesionActiva(sesionOrigen) || !contexto.sigueActivo()) {
+      return null
+    }
+
+    return {
+      evaluacion,
+      errorEvaluacion: null,
+    }
+  } catch (error) {
+    if (error instanceof ApiError && error.kind === 'aborted') {
+      return null
+    }
+
+    if (!sigueMismaSesionActiva(sesionOrigen) || !contexto.sigueActivo()) {
+      return null
+    }
+
+    return {
+      evaluacion: null,
+      errorEvaluacion: clasificarErrorEvaluacionClimatica(error),
     }
   }
 }

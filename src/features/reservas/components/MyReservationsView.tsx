@@ -12,16 +12,20 @@ import { formatearInstanteSantoDomingo } from '../../permisos/types/permisos.ts'
 import {
   ejecutarCancelarReserva,
   ejecutarConsultaReservasPropias,
+  ejecutarEvaluacionClimaticaReserva,
 } from '../reservasService.ts'
 import {
   esEstadoReservaTerminal,
   formatearFechaCalendario,
   formatearHoraCalendario,
   puedeCancelarReservaPropia,
+  type ErrorEvaluacionClimaticaClasificado,
   type ErrorReservasClasificado,
   type EstadoReserva,
+  type EvaluacionClimaticaReserva,
   type ReservaItem,
 } from '../types/reservas.ts'
+import { WeatherEvaluationPanel } from './WeatherEvaluationPanel.tsx'
 
 function obtenerClaseBadgeEstadoReserva(estado: EstadoReserva): string {
   if (estado === 'Confirmada') {
@@ -63,9 +67,20 @@ export function MyReservationsView() {
   const [ultimaCancelacion, setUltimaCancelacion] =
     useState<ResumenCancelacionReserva | null>(null)
 
+  const [reservaClimaSeleccionada, setReservaClimaSeleccionada] =
+    useState<ReservaItem | null>(null)
+  const [cargandoClima, setCargandoClima] = useState(false)
+  const [evaluacionClima, setEvaluacionClima] =
+    useState<EvaluacionClimaticaReserva | null>(null)
+  const [errorClima, setErrorClima] =
+    useState<ErrorEvaluacionClimaticaClasificado | null>(null)
+
   const consultaOpIdRef = useRef(0)
   const cancelacionOpIdRef = useRef(0)
   const cancelandoRef = useRef(false)
+  const climaOpIdRef = useRef(0)
+  const climaReservaIdRef = useRef<string | null>(null)
+  const climaEnVueloIdRef = useRef<string | null>(null)
   const montadoRef = useRef(true)
 
   const ejecutarCargaReservasPropias = useCallback(
@@ -88,6 +103,22 @@ export function MyReservationsView() {
 
       if (respuesta.reservas) {
         setReservas(respuesta.reservas)
+        setReservaClimaSeleccionada((actual) => {
+          if (!actual) {
+            return null
+          }
+          const actualizada =
+            respuesta.reservas?.find((item) => item.id === actual.id) ?? null
+          if (!actualizada) {
+            climaOpIdRef.current += 1
+            climaReservaIdRef.current = null
+            climaEnVueloIdRef.current = null
+            setCargandoClima(false)
+            setEvaluacionClima(null)
+            setErrorClima(null)
+          }
+          return actualizada
+        })
         if (opciones.manual) {
           setMensajeLista('Listado de reservas actualizado desde el servidor.')
         }
@@ -138,6 +169,9 @@ export function MyReservationsView() {
       consultaOpIdRef.current += 1
       cancelacionOpIdRef.current += 1
       cancelandoRef.current = false
+      climaOpIdRef.current += 1
+      climaReservaIdRef.current = null
+      climaEnVueloIdRef.current = null
     }
   }, [ejecutarCargaReservasPropias])
 
@@ -178,6 +212,63 @@ export function MyReservationsView() {
       return
     }
     setReservaPorCancelar(null)
+  }
+
+  async function handleConsultarClimaReserva(reserva: ReservaItem) {
+    if (climaEnVueloIdRef.current === reserva.id) {
+      return
+    }
+
+    climaOpIdRef.current += 1
+    const opId = climaOpIdRef.current
+    climaReservaIdRef.current = reserva.id
+    climaEnVueloIdRef.current = reserva.id
+
+    setReservaClimaSeleccionada(reserva)
+    setCargandoClima(true)
+    setEvaluacionClima(null)
+    setErrorClima(null)
+
+    const respuesta = await ejecutarEvaluacionClimaticaReserva(reserva.id, {
+      sigueActivo: () =>
+        montadoRef.current &&
+        climaOpIdRef.current === opId &&
+        climaReservaIdRef.current === reserva.id,
+    })
+
+    if (
+      !montadoRef.current ||
+      climaOpIdRef.current !== opId ||
+      climaReservaIdRef.current !== reserva.id ||
+      respuesta === null
+    ) {
+      return
+    }
+
+    climaEnVueloIdRef.current = null
+    setCargandoClima(false)
+
+    if (respuesta.evaluacion) {
+      setEvaluacionClima(respuesta.evaluacion)
+      return
+    }
+
+    if (respuesta.errorEvaluacion) {
+      setErrorClima(respuesta.errorEvaluacion)
+      if (respuesta.errorEvaluacion.requiereActualizarListado) {
+        await cargarReservasPropias({ conservarResultadoCancelacion: true })
+      }
+    }
+  }
+
+  function handleCerrarPanelClima() {
+    climaOpIdRef.current += 1
+    climaReservaIdRef.current = null
+    climaEnVueloIdRef.current = null
+    setReservaClimaSeleccionada(null)
+    setCargandoClima(false)
+    setEvaluacionClima(null)
+    setErrorClima(null)
   }
 
   async function handleConfirmarCancelacion(event: FormEvent<HTMLFormElement>) {
@@ -349,6 +440,20 @@ export function MyReservationsView() {
         </section>
       )}
 
+      {reservaClimaSeleccionada && (
+        <WeatherEvaluationPanel
+          reserva={reservaClimaSeleccionada}
+          cargando={cargandoClima}
+          evaluacion={evaluacionClima}
+          errorEvaluacion={errorClima}
+          onReintentar={() => {
+            void handleConsultarClimaReserva(reservaClimaSeleccionada)
+          }}
+          onCerrar={handleCerrarPanelClima}
+          prefijoTestId="panel-evaluacion-climatica"
+        />
+      )}
+
       <section aria-labelledby="reservas-listado-titulo">
         <div className="section-toolbar">
           <div>
@@ -461,6 +566,10 @@ export function MyReservationsView() {
                   const esCancelable = puedeCancelarReservaPropia(item.estado)
                   const esTerminal = esEstadoReservaTerminal(item.estado)
                   const seleccionada = reservaPorCancelar?.id === item.id
+                  const climaSeleccionado =
+                    reservaClimaSeleccionada?.id === item.id
+                  const consultandoClimaFila =
+                    climaSeleccionado && cargandoClima
 
                   return (
                     <tr
@@ -507,27 +616,46 @@ export function MyReservationsView() {
                         <code>{item.id}</code>
                       </td>
                       <td data-label="Acciones">
-                        {esCancelable ? (
-                          <button
-                            type="button"
-                            className="btn-secondary btn-inline btn-sm"
-                            disabled={cancelando}
-                            onClick={() => handleIniciarCancelacion(item)}
-                            aria-pressed={seleccionada}
-                            data-testid={`btn-cancelar-reserva-${item.id}`}
-                          >
-                            Cancelar reserva
-                          </button>
-                        ) : (
-                          <span
-                            className="terminal-state-note"
-                            data-testid={`estado-terminal-nota-${item.id}`}
-                          >
-                            {esTerminal
-                              ? 'Estado terminal (sin acciones)'
-                              : 'Sin acciones disponibles'}
-                          </span>
-                        )}
+                        <div className="table-actions-cell">
+                          <div className="table-actions-row">
+                            <button
+                              type="button"
+                              className="btn-secondary btn-inline btn-sm"
+                              disabled={consultandoClimaFila}
+                              onClick={() => {
+                                void handleConsultarClimaReserva(item)
+                              }}
+                              aria-pressed={climaSeleccionado}
+                              data-testid={`btn-clima-reserva-${item.id}`}
+                            >
+                              {consultandoClimaFila
+                                ? 'Consultando clima...'
+                                : 'Evaluar clima'}
+                            </button>
+                            {esCancelable && (
+                              <button
+                                type="button"
+                                className="btn-secondary btn-inline btn-sm"
+                                disabled={cancelando}
+                                onClick={() => handleIniciarCancelacion(item)}
+                                aria-pressed={seleccionada}
+                                data-testid={`btn-cancelar-reserva-${item.id}`}
+                              >
+                                Cancelar reserva
+                              </button>
+                            )}
+                          </div>
+                          {!esCancelable && (
+                            <span
+                              className="terminal-state-note"
+                              data-testid={`estado-terminal-nota-${item.id}`}
+                            >
+                              {esTerminal
+                                ? 'Estado terminal (sin acciones)'
+                                : 'Sin acciones disponibles'}
+                            </span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   )
