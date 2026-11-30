@@ -19,7 +19,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | 01 | `feature/frontend-navigation` | Navegación, layout y contratos consolidados | Login integrado | Validado |
 | 02 | `feature/frontend-registration` | Registro, activación y reenvío | 01 y decisión de ruta de activación | Validado |
 | 03 | `feature/frontend-password-recovery` | Recuperación y canje de código | 01 | Validado |
-| 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 | Pendiente |
+| 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 | Validado |
 | 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 | Pendiente |
 | 06 | `feature/frontend-reservations` | Crear, consultar y cancelar reservas propias | 05 para el recorrido de permiso concedido | Pendiente |
 | 07 | `feature/frontend-reservations-admin` | Gestión de estados de reservas por administrador | 06 | Pendiente |
@@ -120,12 +120,31 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## 04. Perfil y contraseña propia
 
+**Estado:** Validado.
+
 - Pantalla `/perfil` con identidad de `GET /api/usuarios/yo`.
 - Cambio: `PUT /api/usuarios/yo/contrasena` con `{ contraseñaActual, contraseñaNueva }`.
 - El backend elimina las sesiones del usuario tras el cambio: limpiar también la sesión local y mostrar confirmación en login.
 - No incluir edición de nombre o correo: no está respaldada por las rutas examinadas.
 
 **Aceptación:** contraseña actual incorrecta conserva la sesión y muestra error; cambio correcto requiere autenticarse nuevamente; no se recortan ni transforman contraseñas.
+
+**Verificaciones ejecutadas:**
+- **Pruebas automatizadas (`node --test`), linter y compilación:** `npm test` (41 pruebas aprobadas en 4 suites, incluyendo 4 pruebas nuevas para `cambiarContrasenaPropia` y `ejecutarCambioContrasenaPropia`: payload exacto con `{ contraseñaActual, contraseñaNueva }` con `ñ` sin recortar ni enviar confirmación, cabecera `Authorization: Bearer <token>`, limpieza de sesión local sin invocar `DELETE /api/sesiones`, conservación de sesión ante `400` e invalidación centralizada ante `401`, invalidación de la sesión local si el usuario abandona `/perfil` mientras responde el cambio, y protección de una sesión nueva ante respuestas tardías de cambio de contraseña o consulta de identidad), `npm run lint` (0 errores) y `npm run build` (`tsc -b && vite build` exitoso).
+- **Recorrido real ejecutado en navegador (Chrome) contra la API .NET en Docker (`http://localhost:5137` a través del proxy de Vite en `http://localhost:5173`) usando una cuenta de prueba propia:**
+  1. Acceso directo a `/perfil` sin sesión redirige a `/login`.
+  2. Visualización de `nombre`, `correo` y `rol` de `GET /api/usuarios/yo` sin controles de edición de nombre o correo, y botón de actualización desde la API (`GET /api/usuarios/yo` → `200`) con estado de progreso y confirmación.
+  3. Confirmación de contraseña distinta validada localmente con `0` llamadas a la API.
+  4. Contraseña actual incorrecta (`PUT /api/usuarios/yo/contrasena` → `400`) muestra mensaje controlado (`contrasena_actual_incorrecta`) y conserva la sesión activa en `/perfil`.
+  5. Cambio válido (`PUT /api/usuarios/yo/contrasena` → `200`, `auth: true`, claves `{ contraseñaActual, contraseñaNueva }` con `ñ`) limpia la sesión en memoria sin invocar `DELETE /api/sesiones`, limpia campos sensibles y redirige a `/login` mostrando la alerta de confirmación.
+  6. Login posterior con la contraseña anterior es rechazado (`POST /api/sesiones` → `401`) y con la contraseña nueva es aceptado (`201` → `/`).
+  7. Otra sesión paralela abierta antes del cambio de contraseña recibe `401` al consultar `GET /api/usuarios/yo` (RF-CA-12, RF-CA-22).
+  8. Respuesta tardía de una operación iniciada antes de cerrar sesión y volver a iniciar sesión no borra, sobrescribe ni redirige la sesión nueva.
+  9. Bloqueo síncrono de doble envío (dos envíos consecutivos emiten una sola petición `PUT`), navegación por teclado (labels y foco) y vista móvil (`375x667`) sin desbordamiento horizontal en `/perfil`.
+
+**Limitaciones conocidas:**
+- **Edición de perfil:** la API vigente no expone endpoints para modificar `nombre` ni `correo`; la pantalla `/perfil` presenta estos datos solo para lectura y refresco desde `GET /api/usuarios/yo`.
+- **Desmontaje durante petición en curso:** si el usuario abandona `/perfil` hacia otra vista autenticada mientras `PUT /api/usuarios/yo/contrasena` está en vuelo, el servidor igualmente procesa el cambio e invalida las sesiones del usuario; por ello `cambiarContrasenaPropia` invalida la sesión local correspondiente al recibir `200` aunque la vista `/perfil` ya se haya desmontado (sin afectar jamás una sesión nueva si el usuario ya había cerrado sesión e iniciado otra).
 
 ## 05. Solicitudes de permisos
 
@@ -247,4 +266,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Publicar la rama `feature/frontend-password-recovery` y abrir su PR; después del merge en `main`, iniciar el bloque 04: perfil y contraseña propia (`feature/frontend-profile`).
+Publicar la rama `feature/frontend-profile` y abrir su PR; después del merge en `main`, iniciar el bloque 05: solicitudes de permisos (`feature/frontend-permissions`).

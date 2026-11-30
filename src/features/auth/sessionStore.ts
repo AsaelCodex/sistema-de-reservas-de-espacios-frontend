@@ -9,12 +9,15 @@ import {
 import type { ApiConfig } from '../../shared/config/env.ts'
 import {
   clasificarErrorActivacion,
+  clasificarErrorCambioContrasenaPropia,
   clasificarErrorRestablecimientoContrasena,
   clasificarErrorSolicitudRecuperacion,
   extraerMensajeRespuestaPublica,
   validarCredencialSesion,
   validarUsuarioAutenticado,
+  type CambiarContrasenaPropiaRequest,
   type ErrorActivacionClasificado,
+  type ErrorCambioContrasenaPropiaClasificado,
   type ErrorRestablecimientoContrasenaClasificado,
   type ErrorSolicitudRecuperacionClasificado,
   type EstadoSesion,
@@ -41,6 +44,7 @@ const INITIAL_STATE: EstadoSesion = {
   vencimiento: null,
   motivoInvalidez: null,
   avisoCierre: null,
+  confirmacionLogin: null,
 }
 
 let currentState: EstadoSesion = INITIAL_STATE
@@ -62,6 +66,7 @@ onSessionInvalidated(() => {
     vencimiento: null,
     motivoInvalidez: 'sesion_expirada',
     avisoCierre: null,
+    confirmacionLogin: null,
   })
 })
 
@@ -149,6 +154,7 @@ export async function establecerSesion(
     vencimiento,
     motivoInvalidez: null,
     avisoCierre: null,
+    confirmacionLogin: null,
   })
 
   try {
@@ -180,6 +186,7 @@ export async function establecerSesion(
       vencimiento,
       motivoInvalidez: null,
       avisoCierre: null,
+      confirmacionLogin: null,
     })
 
     return usuario
@@ -207,15 +214,26 @@ export async function consultarUsuarioActual(
 
   const usuario = validarUsuarioAutenticado(rawUser)
 
-  if (activeToken && sessionEpoch === activeEpoch && getSessionToken() === activeToken) {
-    updateState({
-      status: 'authenticated',
-      usuario,
-      vencimiento: currentState.vencimiento,
-      motivoInvalidez: null,
-      avisoCierre: null,
+  if (
+    !activeToken ||
+    sessionEpoch !== activeEpoch ||
+    getSessionToken() !== activeToken
+  ) {
+    throw new ApiError({
+      kind: 'aborted',
+      status: null,
+      message: 'La consulta de identidad fue reemplazada por una operación de sesión más reciente.',
     })
   }
+
+  updateState({
+    status: 'authenticated',
+    usuario,
+    vencimiento: currentState.vencimiento,
+    motivoInvalidez: null,
+    avisoCierre: null,
+    confirmacionLogin: null,
+  })
 
   return usuario
 }
@@ -546,6 +564,109 @@ export async function ejecutarRestablecimientoContrasena(
     return {
       mensajeExito: null,
       errorRestablecimiento: clasificarErrorRestablecimientoContrasena(error),
+    }
+  }
+}
+
+/**
+ * Cambia la contraseña propia del usuario autenticado (RF-CA-22, RF-CA-14, RF-CA-12).
+ * - Invoca `PUT /api/usuarios/yo/contrasena` con `auth: true` y el cuerpo exacto
+ *   `{ contraseñaActual, contraseñaNueva }` (ambas claves CON `ñ`).
+ * - No recorta ni transforma las contraseñas, y no envía campo de confirmación.
+ * - Ante éxito, el backend invalida las sesiones del usuario: se limpia únicamente la
+ *   sesión local correspondiente a la petición (incluso si el usuario abandonó `/perfil`
+ *   hacia otra vista autenticada mientras respondía el servidor) y se registra una
+ *   confirmación comprensible para `/login`.
+ * - No invoca `DELETE /api/sesiones` (la sesión ya fue invalidada por el cambio) ni
+ *   inicia sesión automáticamente.
+ * - Si mientras respondía el cambio la sesión ya fue cerrada o reemplazada por una
+ *   sesión nueva, la respuesta tardía nunca borra, sobrescribe ni redirige la sesión nueva.
+ */
+export async function cambiarContrasenaPropia(
+  datos: CambiarContrasenaPropiaRequest,
+  options: SessionOperationOptions = {}
+): Promise<ResultadoOperacionPublica> {
+  const activeToken = getSessionToken()
+  const activeEpoch = sessionEpoch
+
+  const respuestaRaw = await httpRequest<unknown>('/api/usuarios/yo/contrasena', {
+    method: 'PUT',
+    auth: true,
+    body: {
+      contraseñaActual: datos.contraseñaActual,
+      contraseñaNueva: datos.contraseñaNueva,
+    },
+    fetchImpl: options.fetchImpl,
+    config: options.config,
+    signal: options.signal,
+  })
+
+  const mensaje = extraerMensajeRespuestaPublica(
+    respuestaRaw,
+    'Tu contraseña se actualizó correctamente. Inicia sesión con tu nueva contraseña.'
+  )
+
+  if (
+    activeToken !== null &&
+    sessionEpoch === activeEpoch &&
+    getSessionToken() === activeToken
+  ) {
+    sessionEpoch += 1
+    setSessionToken(null)
+    updateState({
+      ...INITIAL_STATE,
+      confirmacionLogin: mensaje,
+    })
+  }
+
+  return { mensaje }
+}
+
+export interface EstadoResultadoCambioContrasenaPropia {
+  readonly mensajeExito: string | null
+  readonly errorCambio: ErrorCambioContrasenaPropiaClasificado | null
+}
+
+/**
+ * Ejecuta el cambio de contraseña propia con protección frente a respuestas tardías:
+ * - Si el servidor responde con éxito mientras sigue activa la misma sesión que originó
+ *   la petición, `cambiarContrasenaPropia` invalida la sesión local correspondiente
+ *   aunque la vista `/perfil` ya se haya desmontado.
+ * - Si al terminar la petición la sesión ya cambió o la vista `/perfil` dejó de estar
+ *   activa, devuelve `null` para no alterar la vista actual ni una sesión nueva.
+ */
+export async function ejecutarCambioContrasenaPropia(
+  datos: CambiarContrasenaPropiaRequest,
+  contexto: {
+    readonly sigueActivo: () => boolean
+  },
+  options: SessionOperationOptions = {}
+): Promise<EstadoResultadoCambioContrasenaPropia | null> {
+  const originToken = getSessionToken()
+  const originEpoch = sessionEpoch
+
+  try {
+    const resultado = await cambiarContrasenaPropia(datos, options)
+    if (!contexto.sigueActivo()) {
+      return null
+    }
+    return {
+      mensajeExito: resultado.mensaje,
+      errorCambio: null,
+    }
+  } catch (error) {
+    const sigueMismaSesion =
+      originToken !== null &&
+      sessionEpoch === originEpoch &&
+      getSessionToken() === originToken
+
+    if (!sigueMismaSesion || !contexto.sigueActivo()) {
+      return null
+    }
+
+    return {
+      mensajeExito: null,
+      errorCambio: clasificarErrorCambioContrasenaPropia(error),
     }
   }
 }
