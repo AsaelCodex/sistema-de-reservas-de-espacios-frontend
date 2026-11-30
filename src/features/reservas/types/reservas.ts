@@ -1,8 +1,5 @@
 import { ApiError } from '../../../shared/api/apiError.ts'
-import {
-  esIdentificadorUsuarioValido,
-  extraerMensajeRespuestaPublica,
-} from '../../auth/types/auth.ts'
+import { esIdentificadorUsuarioValido } from '../../auth/types/auth.ts'
 import { normalizarInstanteUtcIso8601 } from '../../permisos/types/permisos.ts'
 
 /**
@@ -71,9 +68,9 @@ export interface CrearReservaRequest {
   readonly horaFin: string
 }
 
+/** POST /api/reservas (201) y PUT /api/reservas/{id}/cancelar (200) devuelven la reserva directamente. */
 export interface ResultadoOperacionReserva {
-  readonly mensaje: string
-  readonly reserva: ReservaItem | null
+  readonly reserva: ReservaItem
 }
 
 export type CategoriaErrorReservas =
@@ -97,6 +94,8 @@ export interface ErrorReservasClasificado {
   readonly requiereActualizarListado: boolean
 }
 
+const FECHA_RESPUESTA_REGEX = /^(\d{4}-\d{2}-\d{2})T00:00:00$/
+const HORA_RESPUESTA_REGEX = /^\d{2}:\d{2}:\d{2}$/
 const FECHA_CALENDARIO_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/
 const HORA_TIMESPAN_REGEX = /^(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d{1,7})?$/
 
@@ -347,17 +346,29 @@ export function validarReservaItem(data: unknown): ReservaItem {
     throw new Error('La reserva no contiene un nombre de espacio válido.')
   }
 
-  const fecha = typeof record.fecha === 'string' ? record.fecha.trim() : ''
+  // Contrato comprobado en el backend: `fecha` es un DateTime serializado como
+  // "YYYY-MM-DDT00:00:00" (CrearReservaService guarda `fecha.Date`). Se toma solo la parte
+  // de calendario, sin construir un Date ni convertir zona horaria.
+  const fechaMatch = FECHA_RESPUESTA_REGEX.exec(
+    typeof record.fecha === 'string' ? record.fecha : ''
+  )
+  const fecha = fechaMatch?.[1] ?? ''
   if (!esFechaCalendarioValida(fecha)) {
     throw new Error(
-      'La reserva no contiene una fecha de calendario YYYY-MM-DD válida.'
+      'La reserva no contiene una fecha con el formato YYYY-MM-DDT00:00:00 esperado.'
     )
   }
 
+  // `horaInicio` y `horaFin` son TimeSpan serializados como hh:mm:ss.
   const horaInicioRaw =
-    typeof record.horaInicio === 'string' ? record.horaInicio.trim() : ''
-  const horaFinRaw =
-    typeof record.horaFin === 'string' ? record.horaFin.trim() : ''
+    typeof record.horaInicio === 'string' ? record.horaInicio : ''
+  const horaFinRaw = typeof record.horaFin === 'string' ? record.horaFin : ''
+  if (
+    !HORA_RESPUESTA_REGEX.test(horaInicioRaw) ||
+    !HORA_RESPUESTA_REGEX.test(horaFinRaw)
+  ) {
+    throw new Error('La reserva no contiene horas con el formato hh:mm:ss esperado.')
+  }
 
   const horaInicio = normalizarHoraTimeSpan(horaInicioRaw)
   const horaFin = normalizarHoraTimeSpan(horaFinRaw)
@@ -404,42 +415,6 @@ export function validarListaReservas(data: unknown): readonly ReservaItem[] {
   }
 
   return data.map((item) => validarReservaItem(item))
-}
-
-export function extraerResultadoOperacionReserva(
-  data: unknown,
-  fallbackMensaje: string
-): ResultadoOperacionReserva {
-  let reserva: ReservaItem | null = null
-
-  if (data && typeof data === 'object' && !Array.isArray(data)) {
-    const record = data as Record<string, unknown>
-    if (record.reserva && typeof record.reserva === 'object') {
-      try {
-        reserva = validarReservaItem(record.reserva)
-      } catch {
-        reserva = null
-      }
-    } else if (
-      'id' in record &&
-      'espacio' in record &&
-      'fecha' in record &&
-      'estado' in record
-    ) {
-      try {
-        reserva = validarReservaItem(record)
-      } catch {
-        reserva = null
-      }
-    }
-  }
-
-  const mensaje = extraerMensajeRespuestaPublica(data, fallbackMensaje)
-
-  return {
-    mensaje,
-    reserva,
-  }
 }
 
 export function clasificarErrorConsultaReservas(

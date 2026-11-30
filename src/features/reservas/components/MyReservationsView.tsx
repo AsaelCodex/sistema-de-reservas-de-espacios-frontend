@@ -221,7 +221,8 @@ export function MyReservationsView() {
         espacio: objetivo.espacio,
         fecha: formatearFechaCalendario(objetivo.fecha),
         horario: `${formatearHoraCalendario(objetivo.horaInicio)} - ${formatearHoraCalendario(objetivo.horaFin)}`,
-        mensaje: respuesta.resultado.mensaje,
+        mensaje:
+          'La reserva quedó en estado Cancelada y el horario ya no está ocupado por ella.',
       })
       await cargarReservasPropias({ conservarResultadoCancelacion: true })
       return

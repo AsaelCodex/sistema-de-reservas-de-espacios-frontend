@@ -6,9 +6,9 @@ import {
   clasificarErrorCancelarReserva,
   clasificarErrorConsultaReservas,
   clasificarErrorCrearReserva,
-  extraerResultadoOperacionReserva,
   normalizarHoraTimeSpan,
   validarListaReservas,
+  validarReservaItem,
   type CrearReservaRequest,
   type ErrorReservasClasificado,
   type ReservaItem,
@@ -104,10 +104,7 @@ export async function crearReserva(
     signal: options.signal,
   })
 
-  return extraerResultadoOperacionReserva(
-    raw,
-    'La reserva fue creada con estado Solicitada.'
-  )
+  return { reserva: validarReservaItem(raw) }
 }
 
 /**
@@ -130,10 +127,7 @@ export async function cancelarReserva(
     }
   )
 
-  return extraerResultadoOperacionReserva(
-    raw,
-    'La reserva fue cancelada correctamente.'
-  )
+  return { reserva: validarReservaItem(raw) }
 }
 
 export interface ResultadoConsultaReservasCoordinada {

@@ -146,7 +146,8 @@ export function NewReservationView() {
 
     if (respuesta.resultado) {
       setConfirmacionCreada({
-        mensaje: respuesta.resultado.mensaje,
+        mensaje:
+          'El servidor registró tu reserva en estado Solicitada. Un Administrador debe confirmarla.',
         reserva: respuesta.resultado.reserva,
         datosEnviados: payloadEnviado,
       })

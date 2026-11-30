@@ -73,7 +73,7 @@ describe('reservasService y contratos de reservas propias (Bloque 06)', () => {
       id: '11111111-1111-1111-1111-111111111111',
       usuarioId: '22222222-2222-2222-2222-222222222222',
       espacio: 'LAB-REDES-A1',
-      fecha: '2026-12-05',
+      fecha: '2026-12-05T00:00:00',
       horaInicio: '09:00:00',
       horaFin: '11:30:00',
       estado: 'Solicitada',
@@ -148,10 +148,16 @@ describe('reservasService y contratos de reservas propias (Bloque 06)', () => {
         estado: 'Aplicada',
       })
     )
+    // El backend serializa DateTime como YYYY-MM-DDT00:00:00; otros formatos no son el contrato
+    assert.throws(() => validarReservaItem({ ...base, fecha: '2026-12-05' }))
+    assert.throws(() =>
+      validarReservaItem({ ...base, fecha: '2026-12-05T04:00:00Z' })
+    )
+    assert.throws(() => validarReservaItem({ ...base, horaInicio: '09:00' }))
     assert.throws(() =>
       validarReservaItem({
         ...base,
-        fecha: '2026-02-30',
+        fecha: '2026-02-30T00:00:00',
       })
     )
     assert.throws(() =>
@@ -247,17 +253,14 @@ describe('reservasService y contratos de reservas propias (Bloque 06)', () => {
 
       if (url.endsWith('/api/reservas') && init?.method === 'POST') {
         return jsonResponse(201, {
-          mensaje: 'La reserva fue creada con estado Solicitada.',
-          reserva: {
-            id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
-            usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-            espacio: 'LAB-101',
-            fecha: '2026-12-10',
-            horaInicio: '09:00:00',
-            horaFin: '11:00:00',
-            estado: 'Solicitada',
-            creadaEn: '2026-11-30T19:20:00Z',
-          },
+          id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+          usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+          espacio: 'LAB-101',
+          fecha: '2026-12-10T00:00:00',
+          horaInicio: '09:00:00',
+          horaFin: '11:00:00',
+          estado: 'Solicitada',
+          creadaEn: '2026-11-30T19:20:00.1234567Z',
         })
       }
 
@@ -267,11 +270,11 @@ describe('reservasService y contratos de reservas propias (Bloque 06)', () => {
             id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
             usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
             espacio: 'LAB-101',
-            fecha: '2026-12-10',
+            fecha: '2026-12-10T00:00:00',
             horaInicio: '09:00:00',
             horaFin: '11:00:00',
             estado: 'Solicitada',
-            creadaEn: '2026-11-30T19:20:00Z',
+            creadaEn: '2026-11-30T19:20:00.1234567',
           },
         ])
       }
@@ -283,17 +286,14 @@ describe('reservasService y contratos de reservas propias (Bloque 06)', () => {
         init?.method === 'PUT'
       ) {
         return jsonResponse(200, {
-          mensaje: 'La reserva cambió de estado.',
-          reserva: {
-            id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
-            usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-            espacio: 'LAB-101',
-            fecha: '2026-12-10',
-            horaInicio: '09:00:00',
-            horaFin: '11:00:00',
-            estado: 'Cancelada',
-            creadaEn: '2026-11-30T19:20:00Z',
-          },
+          id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+          usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+          espacio: 'LAB-101',
+          fecha: '2026-12-10T00:00:00',
+          horaInicio: '09:00:00',
+          horaFin: '11:00:00',
+          estado: 'Cancelada',
+          creadaEn: '2026-11-30T19:20:00.1234567',
         })
       }
 
@@ -585,17 +585,24 @@ describe('reservasService y contratos de reservas propias (Bloque 06)', () => {
           id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
           usuarioId: '11111111-2222-3333-4444-555555555555',
           espacio: 'SALA-A',
-          fecha: '2026-12-15',
+          fecha: '2026-12-15T00:00:00',
           horaInicio: '08:00:00',
           horaFin: '09:00:00',
           estado: 'Solicitada',
-          creadaEn: '2026-11-30T19:00:00Z',
+          creadaEn: '2026-11-30T19:00:00',
         },
       ])
     )
     resolverCreacionLenta(
       jsonResponse(201, {
-        mensaje: 'La reserva fue creada con estado Solicitada.',
+        id: 'aaaaaaaa-bbbb-cccc-dddd-ffffffffffff',
+        usuarioId: '11111111-2222-3333-4444-555555555555',
+        espacio: 'SALA-A',
+        fecha: '2026-12-15T00:00:00',
+        horaInicio: '08:00:00',
+        horaFin: '09:00:00',
+        estado: 'Solicitada',
+        creadaEn: '2026-11-30T19:00:00Z',
       })
     )
 
