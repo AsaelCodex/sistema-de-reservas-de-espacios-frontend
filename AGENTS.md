@@ -88,17 +88,28 @@ evidencia cuando corresponda.
   en `PUT /api/solicitudes-permisos/{id}/rechazar`, bloqueo visual y de
   servidor `403` ante auto-resolución `solicitanteId === usuario.id`, y
   normalización de `creadaEn` UTC serializada sin sufijo `Z` por EF Core).
-- Bloque 06 en `feature/frontend-reservations` (implementado, pendiente de
-  revisión): pantallas protegidas `/reservas` (consulta de reservas propias
-  `GET /api/reservas/mias`, presentación de fecha y horario como valores de
-  calendario sin desplazamiento UTC, los cinco estados reales `Solicitada`,
-  `Confirmada`, `Rechazada`, `Cancelada` y `Finalizada`, y cancelación con
-  confirmación previa en `PUT /api/reservas/{id}/cancelar` solo para
-  `Solicitada` o `Confirmada`) y `/reservas/nueva` (creación `POST /api/reservas`
+- Bloque 06 en `feature/frontend-reservations`: pantallas protegidas `/reservas`
+  (consulta de reservas propias `GET /api/reservas/mias`, presentación de fecha
+  y horario como valores de calendario sin desplazamiento UTC, los cinco estados
+  reales `Solicitada`, `Confirmada`, `Rechazada`, `Cancelada` y `Finalizada`, y
+  cancelación con confirmación previa en `PUT /api/reservas/{id}/cancelar` solo
+  para `Solicitada` o `Confirmada`) y `/reservas/nueva` (creación `POST /api/reservas`
   con `{ espacio, fecha, horaInicio, horaFin }` donde `espacio` es texto de
   hasta 200 caracteres y horario compatible con `TimeSpan` `00:00 <= HoraInicio < HoraFin < 24:00`,
   conservando sesión y formulario con enlace a `/permisos` ante `403` por falta
   de `CrearReserva`, y distinguiendo `400`, `401`, `403`, `404`, `409` y `503`).
+- Bloque 07 en `feature/frontend-reservations-admin`: pantalla administrativa
+  `/admin/reservas` accesible únicamente para `Administrador` sobre
+  `GET /api/reservas` (en la misma proyección
+  `{ id, usuarioId, espacio, fecha, horaInicio, horaFin, estado, creadaEn }` sin
+  nombre ni correo del solicitante), confirmación explícita previa y recarga
+  posterior desde la API para las transiciones `PUT /api/reservas/{id}/confirmar`
+  (`Solicitada -> Confirmada`), `PUT /api/reservas/{id}/rechazar`
+  (`Solicitada -> Rechazada`), `PUT /api/reservas/{id}/cancelar`
+  (`Solicitada | Confirmada -> Cancelada`) y `PUT /api/reservas/{id}/finalizar`
+  (`Confirmada -> Finalizada`) sin cuerpo JSON ni campo `motivo`, estados
+  terminales sin acciones, prevención síncrona de doble envío y recarga del
+  listado ante conflictos `409` o `404`.
 
 ### Estado histórico documentado del backend (repositorio separado)
 
@@ -271,10 +282,15 @@ no renombrarlos sin un adaptador explícito y comprobado.
     (donde `fecha` se serializa como `"YYYY-MM-DDT00:00:00"`, `horaInicio`/`horaFin` como
     `TimeSpan` `"HH:mm:ss"` o `"HH:mm:ss.fffffff"` con fracción opcional de hasta 7 dígitos,
     y `creadaEn` como UTC con o sin sufijo `Z`), o códigos `400`, `401`, `403`, `409` o `503`
-    (`docs/contrato-negocio.md`); `GET /api/reservas/mias` devuelve un arreglo con esa misma
-    proyección y `PUT /api/reservas/{id}/cancelar` devuelve `200` con la reserva en estado
-    `"Cancelada"` (`403` si no es propietario ni Administrador, `404` si no existe, `409` si
-    ya está en estado terminal).
+    (`docs/contrato-negocio.md`); `GET /api/reservas/mias` y `GET /api/reservas` (solo
+    `Administrador`, ordenadas por `Fecha`, `HoraInicio` e `Id`) devuelven arreglos con esa
+    misma proyección; `PUT /api/reservas/{id}/confirmar` (`Solicitada -> Confirmada`, solo
+    `Administrador`), `PUT /api/reservas/{id}/rechazar` (`Solicitada -> Rechazada`, solo
+    `Administrador`), `PUT /api/reservas/{id}/cancelar` (`Solicitada | Confirmada -> Cancelada`,
+    propietario o `Administrador`) y `PUT /api/reservas/{id}/finalizar` (`Confirmada -> Finalizada`,
+    solo `Administrador`) se invocan sin cuerpo JSON y devuelven `200` con la proyección de la
+    reserva actualizada (`401` sin sesión válida, `403` por rol o condición incumplida, `404` si
+    no existe, `409` si la transición está prohibida o el estado ya cambió).
 - **Pendiente de decisión de transporte / backend:**
   - Endpoint de consulta de auditoría (no expuesto en la versión revisada del backend).
 

@@ -6,9 +6,11 @@ import {
   clasificarErrorCancelarReserva,
   clasificarErrorConsultaReservas,
   clasificarErrorCrearReserva,
+  clasificarErrorTransicionReservaAdmin,
   normalizarHoraTimeSpan,
   validarListaReservas,
   validarReservaItem,
+  type AccionTransicionReservaAdmin,
   type CrearReservaRequest,
   type ErrorReservasClasificado,
   type ReservaItem,
@@ -76,6 +78,24 @@ export async function consultarReservasPropias(
 }
 
 /**
+ * Consulta todas las reservas para gestión administrativa (RF-NEG-02, RF-NEG-06, RF-CA-05).
+ * - Invoca `GET /api/reservas` con `auth: true`.
+ */
+export async function consultarReservasGestion(
+  options: ReservasOperationOptions = {}
+): Promise<readonly ReservaItem[]> {
+  const raw = await httpRequest<unknown>('/api/reservas', {
+    method: 'GET',
+    auth: true,
+    fetchImpl: options.fetchImpl,
+    config: options.config,
+    signal: options.signal,
+  })
+
+  return validarListaReservas(raw)
+}
+
+/**
  * Crea una reserva para el usuario autenticado (RF-NEG-02, RF-NEG-06, RD-07).
  * - Invoca `POST /api/reservas` con `auth: true` y `{ espacio, fecha, horaInicio, horaFin }`.
  * - Nunca envía `usuarioId`, `rol`, `estado` ni `creadaEn`.
@@ -115,9 +135,22 @@ export async function cancelarReserva(
   reservaId: string,
   options: ReservasOperationOptions = {}
 ): Promise<ResultadoOperacionReserva> {
+  return transicionarReservaAdmin(reservaId, 'cancelar', options)
+}
+
+/**
+ * Ejecuta una acción administrativa sobre una reserva (RF-NEG-02, RF-NEG-04, RF-NEG-05, RF-NEG-06).
+ * - Invoca `PUT /api/reservas/{id}/{accion}` (`confirmar`, `rechazar`, `cancelar`, `finalizar`)
+ *   con `auth: true` y sin cuerpo JSON.
+ */
+export async function transicionarReservaAdmin(
+  reservaId: string,
+  accion: AccionTransicionReservaAdmin,
+  options: ReservasOperationOptions = {}
+): Promise<ResultadoOperacionReserva> {
   const idLimpio = encodeURIComponent(reservaId.trim())
   const raw = await httpRequest<unknown>(
-    `/api/reservas/${idLimpio}/cancelar`,
+    `/api/reservas/${idLimpio}/${accion}`,
     {
       method: 'PUT',
       auth: true,
@@ -128,6 +161,36 @@ export async function cancelarReserva(
   )
 
   return { reserva: validarReservaItem(raw) }
+}
+
+/**
+ * Confirma una reserva en estado `Solicitada` como Administrador (`PUT /api/reservas/{id}/confirmar`).
+ */
+export async function confirmarReserva(
+  reservaId: string,
+  options: ReservasOperationOptions = {}
+): Promise<ResultadoOperacionReserva> {
+  return transicionarReservaAdmin(reservaId, 'confirmar', options)
+}
+
+/**
+ * Rechaza una reserva en estado `Solicitada` como Administrador (`PUT /api/reservas/{id}/rechazar`).
+ */
+export async function rechazarReserva(
+  reservaId: string,
+  options: ReservasOperationOptions = {}
+): Promise<ResultadoOperacionReserva> {
+  return transicionarReservaAdmin(reservaId, 'rechazar', options)
+}
+
+/**
+ * Finaliza una reserva en estado `Confirmada` como Administrador (`PUT /api/reservas/{id}/finalizar`).
+ */
+export async function finalizarReserva(
+  reservaId: string,
+  options: ReservasOperationOptions = {}
+): Promise<ResultadoOperacionReserva> {
+  return transicionarReservaAdmin(reservaId, 'finalizar', options)
 }
 
 export interface ResultadoConsultaReservasCoordinada {
@@ -148,6 +211,43 @@ export async function ejecutarConsultaReservasPropias(
 
   try {
     const reservas = await consultarReservasPropias(options)
+
+    if (!sigueMismaSesionActiva(sesionOrigen) || !contexto.sigueActivo()) {
+      return null
+    }
+
+    return {
+      reservas,
+      errorConsulta: null,
+    }
+  } catch (error) {
+    if (error instanceof ApiError && error.kind === 'aborted') {
+      return null
+    }
+
+    if (!sigueMismaSesionActiva(sesionOrigen) || !contexto.sigueActivo()) {
+      return null
+    }
+
+    return {
+      reservas: null,
+      errorConsulta: clasificarErrorConsultaReservas(error),
+    }
+  }
+}
+
+/**
+ * Ejecuta la consulta de reservas para gestión administrativa (`GET /api/reservas`)
+ * protegida contra respuestas tardías o cambios/cierre de sesión.
+ */
+export async function ejecutarConsultaReservasGestion(
+  contexto: ContextoOperacionReservas,
+  options: ReservasOperationOptions = {}
+): Promise<ResultadoConsultaReservasCoordinada | null> {
+  const sesionOrigen = capturarIdentidadSesionActiva()
+
+  try {
+    const reservas = await consultarReservasGestion(options)
 
     if (!sigueMismaSesionActiva(sesionOrigen) || !contexto.sigueActivo()) {
       return null
@@ -250,6 +350,45 @@ export async function ejecutarCancelarReserva(
     return {
       resultado: null,
       errorAccion: clasificarErrorCancelarReserva(error),
+    }
+  }
+}
+
+/**
+ * Ejecuta una transición administrativa de reserva (`confirmar`, `rechazar`, `cancelar`, `finalizar`)
+ * protegida contra respuestas tardías o cambio/cierre de sesión. No reintenta escrituras automáticamente.
+ */
+export async function ejecutarTransicionReservaAdmin(
+  reservaId: string,
+  accion: AccionTransicionReservaAdmin,
+  contexto: ContextoOperacionReservas,
+  options: ReservasOperationOptions = {}
+): Promise<ResultadoAccionReservasCoordinada | null> {
+  const sesionOrigen = capturarIdentidadSesionActiva()
+
+  try {
+    const resultado = await transicionarReservaAdmin(reservaId, accion, options)
+
+    if (!sigueMismaSesionActiva(sesionOrigen) || !contexto.sigueActivo()) {
+      return null
+    }
+
+    return {
+      resultado,
+      errorAccion: null,
+    }
+  } catch (error) {
+    if (error instanceof ApiError && error.kind === 'aborted') {
+      return null
+    }
+
+    if (!sigueMismaSesionActiva(sesionOrigen) || !contexto.sigueActivo()) {
+      return null
+    }
+
+    return {
+      resultado: null,
+      errorAccion: clasificarErrorTransicionReservaAdmin(error, accion),
     }
   }
 }
