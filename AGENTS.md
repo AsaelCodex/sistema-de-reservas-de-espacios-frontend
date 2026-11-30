@@ -78,6 +78,16 @@ evidencia cuando corresponda.
   `{ contraseñaActual, contraseñaNueva }` con `ñ`, invalidando la sesión
   local correspondiente tras el éxito sin invocar `DELETE /api/sesiones` y
   mostrando confirmación en `/login`).
+- Bloque 05 en `feature/frontend-permissions`: pantallas protegidas `/permisos`
+  (creación de solicitud `{ permiso: "CrearReserva" }` mediante
+  `POST /api/solicitudes-permisos` y consulta propia
+  `GET /api/solicitudes-permisos/mias`) y `/admin/permisos` (consulta de
+  pendientes `GET /api/solicitudes-permisos/pendientes`, aprobación con
+  aplicación inmediata a estado `Aplicada` en
+  `PUT /api/solicitudes-permisos/{id}/aprobar`, rechazo con motivo obligatorio
+  en `PUT /api/solicitudes-permisos/{id}/rechazar`, bloqueo visual y de
+  servidor `403` ante auto-resolución `solicitanteId === usuario.id`, y
+  normalización de `creadaEn` UTC serializada sin sufijo `Z` por EF Core).
 
 ### Estado histórico documentado del backend (repositorio separado)
 
@@ -232,6 +242,17 @@ no renombrarlos sin un adaptador explícito y comprobado.
   - `POST /api/recuperacion-contrasena` recibe `{ correo }` y
     `POST /api/recuperacion-contrasena/cambio` recibe `{ correo, codigo, contrasenaNueva }`
     (clave `contrasenaNueva` sin `ñ`).
+  - `POST /api/solicitudes-permisos` recibe `{ permiso: "CrearReserva" }` (`201` con
+    `{ id, permiso, estado: "Pendiente", mensaje }`; `409` solicitud pendiente duplicada;
+    `400` permiso ya otorgado explícitamente o inválido); `GET /api/solicitudes-permisos/mias`
+    y `GET /api/solicitudes-permisos/pendientes` devuelven arreglos de
+    `{ id, solicitanteId, permiso, estado, creadaEn }` (con `creadaEn` serializado como
+    `DateTime` UTC de SQL Server sin sufijo `Z`, normalizado en cliente a UTC para
+    presentarse en `America/Santo_Domingo`); `PUT /api/solicitudes-permisos/{id}/aprobar`
+    devuelve `200` con `{ id, estado: "Aplicada", mensaje }` y
+    `PUT /api/solicitudes-permisos/{id}/rechazar` recibe `{ motivo }` y devuelve `200`
+    con `{ id, estado: "Rechazada", motivo, mensaje }` (`403` si `solicitanteId === usuario.id`,
+    `404` si no existe, `409` si ya fue resuelta).
   - `POST /api/reservas` recibe `{ espacio, fecha, horaInicio, horaFin }` y
     devuelve códigos 201, 400, 401, 403, 404, 409 o 503 (`docs/contrato-negocio.md`).
 - **Pendiente de decisión de transporte / backend:**
