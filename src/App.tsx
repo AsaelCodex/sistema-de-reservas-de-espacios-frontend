@@ -6,13 +6,16 @@ import { NotFoundView } from './app/components/NotFoundView.tsx'
 import { PendingRouteView } from './app/components/PendingRouteView.tsx'
 import {
   getBrowserPathname,
+  getBrowserSearch,
   navigateTo,
   resolverRutaAcceso,
   subscribeBrowserPathname,
 } from './app/router.ts'
 import { useAuth } from './features/auth/AuthContext.ts'
+import { ActivationView } from './features/auth/components/ActivationView.tsx'
 import { HomeView } from './features/auth/components/HomeView.tsx'
 import { LoginView } from './features/auth/components/LoginView.tsx'
+import { RegisterView } from './features/auth/components/RegisterView.tsx'
 
 function App() {
   const { status, usuario } = useAuth()
@@ -20,6 +23,11 @@ function App() {
     subscribeBrowserPathname,
     getBrowserPathname,
     () => '/login'
+  )
+  const search = useSyncExternalStore(
+    subscribeBrowserPathname,
+    getBrowserSearch,
+    () => ''
   )
 
   const resolucion = resolverRutaAcceso(pathname, status, usuario)
@@ -55,6 +63,14 @@ function App() {
         {contenido}
       </AppLayout>
     )
+  }
+
+  if (rutaEfectiva === '/registro') {
+    return <RegisterView />
+  }
+
+  if (rutaEfectiva === '/activar') {
+    return <ActivationView search={search} />
   }
 
   if (definicion && definicion.acceso === 'publica' && definicion.path !== '/login') {

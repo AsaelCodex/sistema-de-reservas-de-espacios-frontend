@@ -8,11 +8,18 @@ import {
 } from '../../shared/api/httpClient.ts'
 import type { ApiConfig } from '../../shared/config/env.ts'
 import {
+  clasificarErrorActivacion,
+  extraerMensajeRespuestaPublica,
   validarCredencialSesion,
   validarUsuarioAutenticado,
+  type ErrorActivacionClasificado,
   type EstadoSesion,
   type IniciarSesionRequest,
+  type ReenviarActivacionRequest,
+  type RegistrarUsuarioRequest,
+  type RegistrarUsuarioResultado,
   type ResultadoCierreSesion,
+  type ResultadoOperacionPublica,
   type UsuarioAutenticado,
 } from './types/auth.ts'
 
@@ -257,5 +264,147 @@ export async function cerrarSesion(
       revocadaEnServidor: false,
       error: apiError,
     }
+  }
+}
+
+/**
+ * Registra un nuevo usuario en estado inactivo (RF-CA-01, RF-CA-14, RF-CA-15).
+ * - Invoca `POST /api/usuarios` con `auth: false` y claves `{ nombre, correo, contraseña }`.
+ * - No recorta ni transforma la contraseña.
+ * - No inicia sesión automáticamente ni altera el estado de sesión en memoria.
+ */
+export async function registrarUsuario(
+  datos: RegistrarUsuarioRequest,
+  options: SessionOperationOptions = {}
+): Promise<RegistrarUsuarioResultado> {
+  const correoNormalizado = datos.correo.trim()
+  const respuestaRaw = await httpRequest<unknown>('/api/usuarios', {
+    method: 'POST',
+    auth: false,
+    body: {
+      nombre: datos.nombre.trim(),
+      correo: correoNormalizado,
+      contraseña: datos.contraseña,
+    },
+    fetchImpl: options.fetchImpl,
+    config: options.config,
+    signal: options.signal,
+  })
+
+  const mensaje = extraerMensajeRespuestaPublica(
+    respuestaRaw,
+    'Cuenta registrada. Revisa tu correo electrónico para activar tu cuenta antes de iniciar sesión.'
+  )
+
+  return {
+    correo: correoNormalizado,
+    mensaje,
+  }
+}
+
+/**
+ * Canjea un token de activación de un solo uso mediante confirmación explícita (RF-CA-16).
+ * - Invoca `GET /api/activaciones?token=...` con `auth: false` usando el proxy `/api`.
+ * - No almacena ni registra el token de activación ni abre sesión automáticamente.
+ */
+export async function activarCuentaConToken(
+  token: string,
+  options: SessionOperationOptions = {}
+): Promise<ResultadoOperacionPublica> {
+  const tokenLimpio = token.trim()
+  const query = new URLSearchParams({ token: tokenLimpio }).toString()
+  const respuestaRaw = await httpRequest<unknown>(`/api/activaciones?${query}`, {
+    method: 'GET',
+    auth: false,
+    fetchImpl: options.fetchImpl,
+    config: options.config,
+    signal: options.signal,
+  })
+
+  return {
+    mensaje: extraerMensajeRespuestaPublica(
+      respuestaRaw,
+      'Tu cuenta ha sido activada correctamente. Ya puedes iniciar sesión.'
+    ),
+  }
+}
+
+export interface EstadoResultadoCanjeToken {
+  readonly tokenCanjeado: string
+  readonly mensajeExito: string | null
+  readonly errorCanje: ErrorActivacionClasificado | null
+}
+
+/**
+ * Ejecuta el canje explícito de un token de activación con protección frente a
+ * respuestas tardías (cambio de pantalla o cambio a otro token mientras la
+ * petición seguía en vuelo):
+ * - Si al terminar la petición el usuario ya no permanece en `/activar` o el token
+ *   activo en pantalla cambió a otro distinto, ignora la respuesta tardía: no
+ *   navega, no limpia la URL actual ni pisa el estado de la vista nueva.
+ * - Si el contexto sigue vigente para ese mismo token, devuelve el resultado y
+ *   retira `?token` de la URL con `replace: true` cuando el canje tuvo éxito o
+ *   cuando el servidor rechazó el token por inválido/vencido/usado.
+ */
+export async function ejecutarCanjeTokenActivacion(
+  tokenSolicitado: string,
+  contexto: {
+    readonly sigueActivoParaToken: (token: string) => boolean
+    readonly retirarTokenDeUrl: () => void
+  },
+  options: SessionOperationOptions = {}
+): Promise<EstadoResultadoCanjeToken | null> {
+  try {
+    const resultado = await activarCuentaConToken(tokenSolicitado, options)
+    if (!contexto.sigueActivoParaToken(tokenSolicitado)) {
+      return null
+    }
+    contexto.retirarTokenDeUrl()
+    return {
+      tokenCanjeado: tokenSolicitado,
+      mensajeExito: resultado.mensaje,
+      errorCanje: null,
+    }
+  } catch (error) {
+    if (!contexto.sigueActivoParaToken(tokenSolicitado)) {
+      return null
+    }
+    const clasificado = clasificarErrorActivacion(error)
+    if (clasificado.categoria === 'token_invalido_o_vencido') {
+      contexto.retirarTokenDeUrl()
+    }
+    return {
+      tokenCanjeado: tokenSolicitado,
+      mensajeExito: null,
+      errorCanje: clasificado,
+    }
+  }
+}
+
+/**
+ * Solicita el reenvío del enlace de activación (RF-CA-17).
+ * - Invoca `POST /api/activaciones/reenviar` con `auth: false` y `{ correo }`.
+ * - Mantiene respuesta pública neutral exista o no el correo e invalida el enlace anterior.
+ */
+export async function reenviarEnlaceActivacion(
+  datos: ReenviarActivacionRequest,
+  options: SessionOperationOptions = {}
+): Promise<ResultadoOperacionPublica> {
+  const respuestaRaw = await httpRequest<unknown>('/api/activaciones/reenviar', {
+    method: 'POST',
+    auth: false,
+    body: {
+      correo: datos.correo.trim(),
+    },
+    fetchImpl: options.fetchImpl,
+    config: options.config,
+    signal: options.signal,
+  })
+
+  return {
+    mensaje: extraerMensajeRespuestaPublica(
+      respuestaRaw,
+      'Si el correo corresponde a una cuenta pendiente de activación, se enviará un nuevo enlace.'
+    ),
   }
 }

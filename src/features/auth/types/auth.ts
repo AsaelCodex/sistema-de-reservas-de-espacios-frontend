@@ -70,12 +70,56 @@ export interface ErrorLoginClasificado {
 }
 
 /**
- * Decisiones de transporte de autenticación aún pendientes de acordar antes del bloque 02:
- * - GET /activar?token=... y POST /activar/reenviar: acordar estrategia de proxy/CORS y URL pública
- *   del enlace de activación para no colisionar con la ruta de pantalla `/activar`.
+ * Cuerpo comprobado de POST /api/usuarios (RF-CA-01, RF-CA-14, RF-CA-15).
+ * Incluye la clave exacta `contraseña` con `ñ`. No se recorta ni transforma la contraseña.
  */
-export type ContratoAutenticacionPendiente =
-  | 'GET /activar y POST /activar/reenviar (transporte proxy/CORS y URL pública)'
+export interface RegistrarUsuarioRequest {
+  readonly nombre: string
+  readonly correo: string
+  readonly contraseña: string
+}
+
+export interface RegistrarUsuarioResultado {
+  readonly correo: string
+  readonly mensaje: string
+}
+
+/**
+ * Cuerpo comprobado de POST /api/activaciones/reenviar (RF-CA-17).
+ */
+export interface ReenviarActivacionRequest {
+  readonly correo: string
+}
+
+export interface ResultadoOperacionPublica {
+  readonly mensaje: string
+}
+
+export type CategoriaErrorRegistro =
+  | 'correo_duplicado'
+  | 'validacion'
+  | 'conexion'
+  | 'servidor'
+
+export interface ErrorRegistroClasificado {
+  readonly categoria: CategoriaErrorRegistro
+  readonly titulo: string
+  readonly mensaje: string
+  readonly fieldErrors: Record<string, string[]>
+}
+
+export type CategoriaErrorActivacion =
+  | 'token_invalido_o_vencido'
+  | 'validacion'
+  | 'conexion'
+  | 'servidor'
+
+export interface ErrorActivacionClasificado {
+  readonly categoria: CategoriaErrorActivacion
+  readonly titulo: string
+  readonly mensaje: string
+  readonly fieldErrors: Record<string, string[]>
+}
 
 const ISO_8601_WITH_TZ_REGEX =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(Z|[+-](\d{2}):(\d{2}))$/
@@ -268,6 +312,166 @@ export function clasificarErrorLogin(error: unknown): ErrorLoginClasificado {
     categoria: 'servidor',
     titulo: 'No se pudo iniciar sesión',
     mensaje: 'La respuesta del servidor no permitió completar el inicio de sesión.',
+    fieldErrors: {},
+  }
+}
+
+export function extraerMensajeRespuestaPublica(
+  data: unknown,
+  fallback: string
+): string {
+  if (typeof data === 'string' && data.trim() !== '') {
+    return data.trim()
+  }
+  if (data && typeof data === 'object' && !Array.isArray(data)) {
+    const record = data as Record<string, unknown>
+    const candidate =
+      typeof record.mensaje === 'string'
+        ? record.mensaje.trim()
+        : typeof record.message === 'string'
+          ? record.message.trim()
+          : ''
+    if (candidate !== '') {
+      return candidate
+    }
+  }
+  return fallback
+}
+
+export function extraerTokenActivacionDeQuery(search: string): string | null {
+  if (!search) {
+    return null
+  }
+  const params = new URLSearchParams(search)
+  const raw = params.get('token')
+  if (raw === null) {
+    return null
+  }
+  const trimmed = raw.trim()
+  return trimmed !== '' ? trimmed : null
+}
+
+export function clasificarErrorRegistro(error: unknown): ErrorRegistroClasificado {
+  if (error instanceof ApiError) {
+    if (error.kind === 'conflict') {
+      return {
+        categoria: 'correo_duplicado',
+        titulo: 'Correo ya registrado',
+        mensaje: error.message,
+        fieldErrors: error.fieldErrors,
+      }
+    }
+
+    if (error.kind === 'validation') {
+      return {
+        categoria: 'validacion',
+        titulo: 'Datos de registro inválidos',
+        mensaje: error.message,
+        fieldErrors: error.fieldErrors,
+      }
+    }
+
+    if (error.kind === 'network' || error.kind === 'service_unavailable') {
+      return {
+        categoria: 'conexion',
+        titulo: 'Error de conexión',
+        mensaje: error.message,
+        fieldErrors: {},
+      }
+    }
+
+    return {
+      categoria: 'servidor',
+      titulo: 'No se pudo completar el registro',
+      mensaje: error.message,
+      fieldErrors: {},
+    }
+  }
+
+  return {
+    categoria: 'servidor',
+    titulo: 'No se pudo completar el registro',
+    mensaje: 'Ocurrió un error al procesar el registro de la cuenta.',
+    fieldErrors: {},
+  }
+}
+
+export function clasificarErrorActivacion(error: unknown): ErrorActivacionClasificado {
+  if (error instanceof ApiError) {
+    if (
+      error.kind === 'validation' ||
+      error.kind === 'not_found' ||
+      error.kind === 'conflict' ||
+      error.kind === 'forbidden' ||
+      error.kind === 'invalid_credentials'
+    ) {
+      return {
+        categoria: 'token_invalido_o_vencido',
+        titulo: 'No se pudo activar la cuenta',
+        mensaje: error.message,
+        fieldErrors: error.fieldErrors,
+      }
+    }
+
+    if (error.kind === 'network' || error.kind === 'service_unavailable') {
+      return {
+        categoria: 'conexion',
+        titulo: 'Error de conexión',
+        mensaje: error.message,
+        fieldErrors: {},
+      }
+    }
+
+    return {
+      categoria: 'servidor',
+      titulo: 'No se pudo activar la cuenta',
+      mensaje: error.message,
+      fieldErrors: {},
+    }
+  }
+
+  return {
+    categoria: 'servidor',
+    titulo: 'No se pudo activar la cuenta',
+    mensaje: 'Ocurrió un error al procesar la solicitud de activación.',
+    fieldErrors: {},
+  }
+}
+
+export function clasificarErrorReenvioActivacion(
+  error: unknown
+): ErrorActivacionClasificado {
+  if (error instanceof ApiError) {
+    if (error.kind === 'validation') {
+      return {
+        categoria: 'validacion',
+        titulo: 'Correo inválido',
+        mensaje: error.message,
+        fieldErrors: error.fieldErrors,
+      }
+    }
+
+    if (error.kind === 'network' || error.kind === 'service_unavailable') {
+      return {
+        categoria: 'conexion',
+        titulo: 'Error de conexión',
+        mensaje: error.message,
+        fieldErrors: {},
+      }
+    }
+
+    return {
+      categoria: 'servidor',
+      titulo: 'No se pudo solicitar el reenvío',
+      mensaje: error.message,
+      fieldErrors: {},
+    }
+  }
+
+  return {
+    categoria: 'servidor',
+    titulo: 'No se pudo solicitar el reenvío',
+    mensaje: 'Ocurrió un error al procesar el reenvío del enlace de activación.',
     fieldErrors: {},
   }
 }

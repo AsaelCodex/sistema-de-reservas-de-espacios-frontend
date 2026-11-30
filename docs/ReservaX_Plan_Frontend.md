@@ -17,7 +17,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | Bloque | Rama propuesta | Resultado | Dependencia | Estado |
 |---|---|---|---|---|
 | 01 | `feature/frontend-navigation` | Navegación, layout y contratos consolidados | Login integrado | Validado |
-| 02 | `feature/frontend-registration` | Registro, activación y reenvío | 01 y decisión de ruta de activación | Pendiente |
+| 02 | `feature/frontend-registration` | Registro, activación y reenvío | 01 y decisión de ruta de activación | Validado |
 | 03 | `feature/frontend-password-recovery` | Recuperación y canje de código | 01 | Pendiente |
 | 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 | Pendiente |
 | 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 | Pendiente |
@@ -51,18 +51,41 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 **Limitaciones conocidas:**
 - La sesión vive exclusivamente en memoria: recargar la pestaña (`F5`) o escribir una URL directamente provocando una recarga completa del documento reinicia la memoria del navegador y exige autenticarse de nuevo.
 - Un token emitido por `POST /api/sesiones` cuyo intento es reemplazado en cliente antes de completar `GET /api/usuarios/yo` se descarta de la memoria del navegador sin invocar `DELETE /api/sesiones`.
-- El transporte de `/activar` y `/activar/reenviar` (rutas en la raíz del servidor) permanece pendiente de definir (proxy dedicado o CORS) y de acordar la URL pública del enlace de correo antes de implementar el bloque 02.
+- El transporte de activación quedó resuelto al iniciar el bloque 02: pantalla React en `/activar?token=...` (sin interceptar `/activar` en Vite), endpoints públicos `GET /api/activaciones?token=...` y `POST /api/activaciones/reenviar` bajo el proxy `/api` existente (`auth: false`), y generación de enlaces en el backend con `APP_PUBLIC_BASE_URL=http://localhost:5173`.
 
 ## 02. Registro y activación
 
+**Estado:** Validado.
+
 - Rutas de pantalla propuestas: `/registro` y `/activar`.
 - Registro: `POST /api/usuarios` con `{ nombre, correo, contraseña }`. Mostrar resultado y siguiente paso de activación; no iniciar sesión automáticamente.
-- Activación actual: `GET /activar?token=...`. Reenvío actual: `POST /activar/reenviar` con `{ correo }`.
-- Resolver el transporte antes de implementarlo: el proxy actual solo cubre `/api`; la pantalla `/activar` puede colisionar con el endpoint del backend. Usar un prefijo de proxy dedicado con reescritura, o el origen explícito del backend con CORS. Un alias `/api/activar` sería un cambio coordinado de backend, no un contrato existente.
-- Revisar el destino del enlace generado en el correo: una llamada correcta desde React no basta si el enlace sigue abriendo JSON de la API. Acordar la URL pública de activación y su configuración para desarrollo y despliegue.
-- Evitar consumir tokens por efectos duplicados de montaje, prefetch o reintentos automáticos. No registrar ni conservar el token de activación; retirar el parámetro de la URL al completar el canje.
+- Decisión de transporte resuelta:
+  - Pantalla React: `/activar?token=...` (no se intercepta `/activar` en Vite).
+  - Canje público: `GET /api/activaciones?token=...` (`auth: false`, proxy `/api` existente).
+  - Reenvío público: `POST /api/activaciones/reenviar` con `{ correo }` (`auth: false`, proxy `/api` existente).
+  - El backend genera los enlaces de correo usando `APP_PUBLIC_BASE_URL=http://localhost:5173`.
+- Canjear el token mediante confirmación explícita del usuario para evitar consumir tokens por efectos duplicados de montaje, prefetch o reintentos automáticos. No registrar ni conservar el token de activación; retirar el parámetro de la URL al completar el canje.
 
 **Aceptación:** registro → correo de prueba → enlace → activación → login funciona en navegador; token vencido, inválido o reutilizado y reenvío tienen mensajes controlados. No usar tokens de producción como datos de prueba.
+
+**Verificaciones ejecutadas:**
+- **Pruebas automatizadas (`node --test`), linter y compilación:** `npm test` (33 pruebas aprobadas en 4 suites: contrato y servicio de registro/activación/reenvío, clasificación de errores `400`/`409` y 3 regresiones de respuestas tardías en el canje de activación), `npm run lint` (0 errores) y `npm run build` (`tsc -b && vite build` exitoso).
+- **Recorrido real ejecutado en navegador (Chrome) contra la API .NET en Docker (`http://localhost:5137` con `App__PublicBaseUrl=http://localhost:5173` a través del proxy de Vite en `http://localhost:5173`):**
+  1. Registro válido (`POST /api/usuarios`, `201`, `auth: false`): crea cuenta inactiva, informa activación pendiente y no inicia sesión automáticamente.
+  2. Correo duplicado (`409`): muestra error controlado conservando los valores del formulario.
+  3. Login previo a activación (`POST /api/sesiones`, `403`): rechazado con mensaje de cuenta pendiente de activación.
+  4. Apertura y recarga del enlace `http://localhost:5173/activar?token=<redactado>` desde el correo `.eml` generado: `0` llamadas automáticas a `/api/activaciones` al montar o recargar.
+  5. Confirmación explícita con prueba de doble clic: envía una única petición `GET /api/activaciones?token=<redactado>` (`200`, `auth: false`), muestra éxito y retira `?token` de la URL (`/activar`).
+  6. Login posterior a la activación: autentica y carga `/` con identidad y rol `Estandar`.
+  7. Token reutilizado (`400`) y token inválido (`400`): rechazados con mensaje controlado y limpieza de `?token` en la URL.
+  8. Reenvío para cuenta inactiva (`POST /api/activaciones/reenviar`, `200`, `auth: false`): invalida el enlace anterior (`400`) y emite un enlace nuevo que activa la cuenta (`200`).
+  9. Neutralidad del reenvío: correo registrado y correo no registrado devuelven `200` con el mismo mensaje público.
+  10. Prevención de doble envío, navegación por foco/teclado y vista móvil (`375x667`) sin desbordamiento horizontal en `/registro` y `/activar`.
+
+**Limitaciones conocidas:**
+- **Token vencido por tiempo en el recorrido E2E:** no se verificó contra el contenedor en vivo porque no existe endpoint público ni reloj manipulable desde el frontend para adelantar el vencimiento sin alterar la base de datos del backend (el rechazo por vencimiento está cubierto en las pruebas del backend y el tratamiento de `400` en las pruebas automatizadas del frontend).
+- **Cancelación en cliente vs. estado en servidor:** ignorar una respuesta tardía en `ActivationView` (cuando el usuario abandona `/activar` o cambia a otro token) evita alterar la URL o la vista actual en el navegador, pero no revierte un canje que el servidor ya haya confirmado.
+- **Entrega de correos en entorno local:** sin SMTP configurado, el backend escribe archivos `.eml` en `/app/correo-salida`; que el mensaje quede encolado o escrito en disco no demuestra entrega en un buzón externo.
 
 ## 03. Recuperación de contraseña
 
@@ -183,7 +206,7 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 | Tema | Evidencia o limitación | Consecuencia |
 |---|---|---|
-| Activación y correo | Rutas raíz `/activar`; frontend usa proxy `/api` | Resolver URL pública y proxy/CORS antes de cerrar bloque 02 |
+| Activación y correo | Resuelto en bloque 02: pantalla `/activar?token=...`, API `/api/activaciones` y `/api/activaciones/reenviar` (`auth: false`) | El backend genera enlaces con `APP_PUBLIC_BASE_URL=http://localhost:5173` sin interceptar `/activar` en Vite |
 | Restablecimiento forzado | Solo emite código y encola correo | RF-CA-13 pendiente; no simular invalidación con una etiqueta |
 | Auditoría | No se identificó controlador de consulta de auditoría en esta versión | La pantalla de auditoría requiere API y datos; no forma parte de los bloques ejecutables actuales |
 | Cuatro entidades de negocio relacionadas | RF-NEG-01 exige modelo persistente, no cuatro pantallas o entidades Core | Verificación y posible ampliación backend separada; este plan no certifica su cumplimiento |
@@ -203,4 +226,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Publicar la rama `feature/frontend-navigation` y abrir su PR; después de fusionarlo en `main`, actualizar `main` e iniciar el bloque 02 (`feature/frontend-registration`) resolviendo la estrategia de transporte y URL pública para `/activar`.
+Publicar la rama `feature/frontend-registration` y abrir su PR; después de fusionarlo en `main`, actualizar `main` e iniciar el bloque 03 (`feature/frontend-password-recovery`).

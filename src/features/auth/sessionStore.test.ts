@@ -7,13 +7,24 @@ import { getSessionToken, httpRequest } from '../../shared/api/httpClient.ts'
 import { useAuth } from './AuthContext.ts'
 import { AuthProvider } from './AuthProvider.ts'
 import {
+  activarCuentaConToken,
   cerrarSesion,
+  ejecutarCanjeTokenActivacion,
   establecerSesion,
   getSessionSnapshot,
   iniciarSesion,
   limpiarSesionEnMemoria,
+  reenviarEnlaceActivacion,
+  registrarUsuario,
+  type EstadoResultadoCanjeToken,
 } from './sessionStore.ts'
-import { clasificarErrorLogin } from './types/auth.ts'
+import {
+  clasificarErrorActivacion,
+  clasificarErrorLogin,
+  clasificarErrorReenvioActivacion,
+  clasificarErrorRegistro,
+  extraerTokenActivacionDeQuery,
+} from './types/auth.ts'
 
 describe('Gestión de sesión en memoria y AuthProvider', () => {
   beforeEach(() => {
@@ -813,5 +824,361 @@ describe('Gestión de sesión en memoria y AuthProvider', () => {
     assert.equal(getSessionToken(), 'token-nuevo-activo')
     assert.equal(getSessionSnapshot().status, 'authenticated')
     assert.equal(getSessionSnapshot().usuario?.nombre, 'Sesión Nueva Activa')
+  })
+
+  it('registrarUsuario envía POST /api/usuarios público con { nombre, correo, contraseña } sin recortar la contraseña ni abrir sesión automáticamente', async () => {
+    const requests: Array<{
+      url: string
+      method: string
+      headers: Record<string, string>
+      body: string | undefined
+    }> = []
+
+    const passwordSinRecortar = '  ClaveRegistro123  '
+
+    const resultado = await registrarUsuario(
+      {
+        nombre: '  Ana Pérez  ',
+        correo: '  ana.perez@itla.edu.do  ',
+        contraseña: passwordSinRecortar,
+      },
+      {
+        fetchImpl: async (input, init) => {
+          requests.push({
+            url: String(input),
+            method: init?.method ?? 'GET',
+            headers: (init?.headers ?? {}) as Record<string, string>,
+            body: typeof init?.body === 'string' ? init.body : undefined,
+          })
+          return new Response(
+            JSON.stringify({
+              mensaje: 'Usuario registrado. Revisa tu correo para activar la cuenta.',
+            }),
+            { status: 201, headers: { 'content-type': 'application/json' } }
+          )
+        },
+      }
+    )
+
+    assert.equal(requests.length, 1)
+    assert.equal(requests[0]?.url, '/api/usuarios')
+    assert.equal(requests[0]?.method, 'POST')
+    assert.equal(requests[0]?.headers.Authorization, undefined)
+    assert.deepEqual(JSON.parse(requests[0]?.body ?? '{}'), {
+      nombre: 'Ana Pérez',
+      correo: 'ana.perez@itla.edu.do',
+      contraseña: passwordSinRecortar,
+    })
+
+    assert.equal(resultado.correo, 'ana.perez@itla.edu.do')
+    assert.equal(
+      resultado.mensaje,
+      'Usuario registrado. Revisa tu correo para activar la cuenta.'
+    )
+    assert.equal(getSessionToken(), null)
+    assert.equal(getSessionSnapshot().status, 'anonymous')
+  })
+
+  it('clasifica 409 correo duplicado y 400 política de contraseña en registro', async () => {
+    await assert.rejects(
+      () =>
+        registrarUsuario(
+          {
+            nombre: 'Ana Pérez',
+            correo: 'duplicado@itla.edu.do',
+            contraseña: 'Password123',
+          },
+          {
+            fetchImpl: async () =>
+              new Response(
+                JSON.stringify({ mensaje: 'Ya existe un usuario con ese correo.' }),
+                { status: 409, headers: { 'content-type': 'application/json' } }
+              ),
+          }
+        ),
+      (error: unknown) => {
+        const clasificado = clasificarErrorRegistro(error)
+        assert.equal(clasificado.categoria, 'correo_duplicado')
+        assert.equal(clasificado.mensaje, 'Ya existe un usuario con ese correo.')
+        return true
+      }
+    )
+
+    await assert.rejects(
+      () =>
+        registrarUsuario(
+          {
+            nombre: 'Ana Pérez',
+            correo: 'ana@itla.edu.do',
+            contraseña: 'corta',
+          },
+          {
+            fetchImpl: async () =>
+              new Response(
+                JSON.stringify({
+                  mensaje:
+                    'La contraseña debe tener al menos 8 caracteres e incluir letras y números.',
+                }),
+                { status: 400, headers: { 'content-type': 'application/json' } }
+              ),
+          }
+        ),
+      (error: unknown) => {
+        const clasificado = clasificarErrorRegistro(error)
+        assert.equal(clasificado.categoria, 'validacion')
+        assert.ok(clasificado.mensaje.includes('8 caracteres'))
+        return true
+      }
+    )
+  })
+
+  it('activarCuentaConToken y reenviarEnlaceActivacion usan /api/activaciones con auth: false y manejan rechazos controlados', async () => {
+    const calls: Array<{
+      url: string
+      method: string
+      headers: Record<string, string>
+      body: string | undefined
+    }> = []
+
+    const activacionOk = await activarCuentaConToken('  tok_prueba_123+abc  ', {
+      fetchImpl: async (input, init) => {
+        calls.push({
+          url: String(input),
+          method: init?.method ?? 'GET',
+          headers: (init?.headers ?? {}) as Record<string, string>,
+          body: typeof init?.body === 'string' ? init.body : undefined,
+        })
+        return new Response(JSON.stringify({ mensaje: 'Cuenta activada exitosamente.' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      },
+    })
+
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0]?.url, '/api/activaciones?token=tok_prueba_123%2Babc')
+    assert.equal(calls[0]?.method, 'GET')
+    assert.equal(calls[0]?.headers.Authorization, undefined)
+    assert.equal(activacionOk.mensaje, 'Cuenta activada exitosamente.')
+
+    // Segundo uso o token vencido/inválido se rechaza con mensaje controlado
+    await assert.rejects(
+      () =>
+        activarCuentaConToken('tok_usado', {
+          fetchImpl: async () =>
+            new Response(
+              JSON.stringify({
+                mensaje: 'El token de activación no es válido, ya fue usado o expiró.',
+              }),
+              { status: 400, headers: { 'content-type': 'application/json' } }
+            ),
+        }),
+      (error: unknown) => {
+        const clasificado = clasificarErrorActivacion(error)
+        assert.equal(clasificado.categoria, 'token_invalido_o_vencido')
+        assert.ok(clasificado.mensaje.includes('token de activación'))
+        return true
+      }
+    )
+
+    const reenvioOk = await reenviarEnlaceActivacion(
+      { correo: '  pendiente@itla.edu.do  ' },
+      {
+        fetchImpl: async (input, init) => {
+          calls.push({
+            url: String(input),
+            method: init?.method ?? 'GET',
+            headers: (init?.headers ?? {}) as Record<string, string>,
+            body: typeof init?.body === 'string' ? init.body : undefined,
+          })
+          return new Response(
+            JSON.stringify({
+              mensaje:
+                'Si el correo existe y está pendiente de activación, se enviará un nuevo enlace.',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        },
+      }
+    )
+
+    assert.equal(calls.length, 2)
+    assert.equal(calls[1]?.url, '/api/activaciones/reenviar')
+    assert.equal(calls[1]?.method, 'POST')
+    assert.equal(calls[1]?.headers.Authorization, undefined)
+    assert.deepEqual(JSON.parse(calls[1]?.body ?? '{}'), {
+      correo: 'pendiente@itla.edu.do',
+    })
+    assert.ok(reenvioOk.mensaje.includes('pendiente de activación'))
+
+    await assert.rejects(
+      () =>
+        reenviarEnlaceActivacion(
+          { correo: '' },
+          {
+            fetchImpl: async () =>
+              new Response(JSON.stringify({ mensaje: 'El correo es obligatorio.' }), {
+                status: 400,
+                headers: { 'content-type': 'application/json' },
+              }),
+          }
+        ),
+      (error: unknown) => {
+        const clasificado = clasificarErrorReenvioActivacion(error)
+        assert.equal(clasificado.categoria, 'validacion')
+        return true
+      }
+    )
+  })
+
+  it('extraerTokenActivacionDeQuery extrae tokens válidos del query string e ignora parámetros vacíos o ausentes', () => {
+    assert.equal(extraerTokenActivacionDeQuery(''), null)
+    assert.equal(extraerTokenActivacionDeQuery('?foo=bar'), null)
+    assert.equal(extraerTokenActivacionDeQuery('?token='), null)
+    assert.equal(extraerTokenActivacionDeQuery('?token=%20%20'), null)
+    assert.equal(
+      extraerTokenActivacionDeQuery('?token=tok_123_abc&otro=1'),
+      'tok_123_abc'
+    )
+  })
+
+  it('regresión 1: canje pendiente -> navegar a /login -> respuesta exitosa tardía no navega ni limpia la URL actual', async () => {
+    let rutaActual = '/activar'
+    let searchActual = '?token=tok_lento_1'
+    let montadoEnActivar = true
+
+    let resolverCanje!: (res: Response) => void
+    const promesaCanje = new Promise<Response>((resolve) => {
+      resolverCanje = resolve
+    })
+
+    const canjeEnVuelo = ejecutarCanjeTokenActivacion(
+      'tok_lento_1',
+      {
+        sigueActivoParaToken: (token) =>
+          montadoEnActivar &&
+          rutaActual === '/activar' &&
+          extraerTokenActivacionDeQuery(searchActual) === token,
+        retirarTokenDeUrl: () => {
+          rutaActual = '/activar'
+          searchActual = ''
+        },
+      },
+      {
+        fetchImpl: async () => promesaCanje,
+      }
+    )
+
+    // El usuario abandona /activar y navega a /login mientras el canje sigue pendiente
+    montadoEnActivar = false
+    rutaActual = '/login'
+    searchActual = ''
+
+    // Llega la respuesta exitosa tardía
+    resolverCanje(
+      new Response(JSON.stringify({ mensaje: 'Cuenta activada exitosamente.' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    )
+
+    const resultado = await canjeEnVuelo
+    assert.equal(resultado, null)
+    assert.equal(rutaActual, '/login')
+    assert.equal(searchActual, '')
+  })
+
+  it('regresión 2: canje pendiente -> cambiar a otro token -> respuesta antigua no borra el nuevo token ni se muestra como propia', async () => {
+    const rutaActual = '/activar'
+    let searchActual = '?token=tok_antiguo_A'
+    const montadoEnActivar = true
+    let resultadoVisible: EstadoResultadoCanjeToken | null = null
+
+    let resolverCanjeAntiguo!: (res: Response) => void
+    const promesaCanjeAntiguo = new Promise<Response>((resolve) => {
+      resolverCanjeAntiguo = resolve
+    })
+
+    const canjeAntiguo = ejecutarCanjeTokenActivacion(
+      'tok_antiguo_A',
+      {
+        sigueActivoParaToken: (token) =>
+          montadoEnActivar &&
+          rutaActual === '/activar' &&
+          extraerTokenActivacionDeQuery(searchActual) === token,
+        retirarTokenDeUrl: () => {
+          searchActual = ''
+        },
+      },
+      {
+        fetchImpl: async () => promesaCanjeAntiguo,
+      }
+    )
+
+    // Mientras tok_antiguo_A sigue pendiente, cambia el token de la pantalla a tok_nuevo_B
+    searchActual = '?token=tok_nuevo_B'
+
+    // La respuesta antigua termina (exitosa o con error 400)
+    resolverCanjeAntiguo(
+      new Response(JSON.stringify({ mensaje: 'El enlace de activación no es válido.' }), {
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+      })
+    )
+
+    const resAntiguo = await canjeAntiguo
+    if (resAntiguo !== null) {
+      resultadoVisible = resAntiguo
+    }
+
+    // No borró ?token=tok_nuevo_B ni mostró el resultado antiguo como propio
+    assert.equal(resAntiguo, null)
+    assert.equal(rutaActual, '/activar')
+    assert.equal(searchActual, '?token=tok_nuevo_B')
+    assert.equal(resultadoVisible, null)
+  })
+
+  it('regresión 3: canje normal -> retira ?token de la URL y conserva la confirmación de éxito visible', async () => {
+    let rutaActual = '/activar'
+    let searchActual = '?token=tok_valido_normal'
+    const montadoEnActivar = true
+
+    const resultado = await ejecutarCanjeTokenActivacion(
+      'tok_valido_normal',
+      {
+        sigueActivoParaToken: (token) =>
+          montadoEnActivar &&
+          rutaActual === '/activar' &&
+          extraerTokenActivacionDeQuery(searchActual) === token,
+        retirarTokenDeUrl: () => {
+          rutaActual = '/activar'
+          searchActual = ''
+        },
+      },
+      {
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ mensaje: 'Cuenta activada exitosamente.' }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+      }
+    )
+
+    assert.notEqual(resultado, null)
+    assert.equal(rutaActual, '/activar')
+    assert.equal(searchActual, '')
+
+    // Al quedar searchActual === '' (tokenEnUrl === null), ActivationView conserva visible
+    // el resultado del token recién canjeado sin desmontarse.
+    const tokenEnUrlPostCanje = extraerTokenActivacionDeQuery(searchActual)
+    const resultadoVigente =
+      resultado &&
+      (tokenEnUrlPostCanje === null || tokenEnUrlPostCanje === resultado.tokenCanjeado)
+        ? resultado
+        : null
+
+    assert.equal(tokenEnUrlPostCanje, null)
+    assert.equal(resultadoVigente?.mensajeExito, 'Cuenta activada exitosamente.')
+    assert.equal(resultadoVigente?.errorCanje, null)
   })
 })
