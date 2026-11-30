@@ -98,9 +98,9 @@ evidencia cuando corresponda.
   hasta 200 caracteres y horario compatible con `TimeSpan` `00:00 <= HoraInicio < HoraFin < 24:00`,
   conservando sesión y formulario con enlace a `/permisos` ante `403` por falta
   de `CrearReserva`, y distinguiendo `400`, `401`, `403`, `404`, `409` y `503`).
-- Bloque 07 en `feature/frontend-reservations-admin` (implementado, pendiente de
-  revisión): pantalla administrativa `/admin/reservas` accesible únicamente para
-  `Administrador` sobre `GET /api/reservas` (en la misma proyección
+- Bloque 07 en `feature/frontend-reservations-admin`: pantalla administrativa
+  `/admin/reservas` accesible únicamente para `Administrador` sobre
+  `GET /api/reservas` (en la misma proyección
   `{ id, usuarioId, espacio, fecha, horaInicio, horaFin, estado, creadaEn }` sin
   nombre ni correo del solicitante), confirmación explícita previa y recarga
   posterior desde la API para las transiciones `PUT /api/reservas/{id}/confirmar`

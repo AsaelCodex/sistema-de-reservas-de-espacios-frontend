@@ -22,7 +22,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 | Validado |
 | 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 | Validado |
 | 06 | `feature/frontend-reservations` | Crear, consultar y cancelar reservas propias | 05 para el recorrido de permiso concedido | Validado |
-| 07 | `feature/frontend-reservations-admin` | Gestión de estados de reservas por administrador | 06 | Implementado, pendiente de revisión |
+| 07 | `feature/frontend-reservations-admin` | Gestión de estados de reservas por administrador | 06 | Validado |
 | 08 | `feature/frontend-weather` | Evaluación climática de una reserva | 06 | Pendiente |
 | 09 | `feature/frontend-documents` | Subida, listado, descarga y eliminación | 01 y extensión del cliente HTTP | Pendiente |
 | 10 | `feature/frontend-notifications` | Bandeja y preferencia de correo | 04, 05 y 07 para eventos reales | Pendiente |
@@ -224,7 +224,7 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## 07. Administración de reservas
 
-**Estado:** Implementado, pendiente de revisión.
+**Estado:** Validado.
 
 - Pantalla `/admin/reservas` sobre `GET /api/reservas`.
 - Acciones `PUT /api/reservas/{id}/confirmar`, `/rechazar`, `/cancelar` y `/finalizar`.
@@ -253,12 +253,12 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
   5. Se verificaron en navegador todas las transiciones administrativas permitidas: `Solicitada -> Confirmada` (`D`), `Confirmada -> Finalizada` (`E`), `Solicitada -> Rechazada` (`F`), `Solicitada -> Cancelada` y `Confirmada -> Cancelada` (`G`). Las filas en `Rechazada`, `Cancelada` y `Finalizada` muestran `Estado terminal (sin acciones)` y ningún botón de transición.
   6. Conflicto concurrente `409` en navegador (`H`): al abrir el panel para confirmar una reserva `Solicitada` que otra sesión rechaza previamente en el servidor, confirmar desde el navegador recibe `409 Conflict`, presenta alerta `conflicto_estado` y recarga automáticamente el listado reflejando el estado `Rechazada`.
   7. Foco accesible por teclado y presentación móvil en viewport `375x667` (`I`) sin desbordamiento horizontal (`scrollWidth = 375 <= innerWidth = 375`).
+- **Revisión visual manual interactiva:** validada en navegador por el usuario sobre `/admin/reservas`, confirmando la presentación del listado, el panel de confirmación previa, las transiciones administrativas de estado y el comportamiento adaptable en escritorio y móvil.
 
 **Limitaciones conocidas:**
 - **Proyección de `GET /api/reservas`:** el backend proyecta `{ id, usuarioId, espacio, fecha, horaInicio, horaFin, estado, creadaEn }` y no incluye el nombre ni el correo del usuario propietario ni admite filtros o paginación en el servidor. La tabla presenta el identificador `usuarioId` (y destaca con la etiqueta `Tu reserva` cuando coincide con el `id` del administrador en sesión).
 - **Ausencia de motivo en rechazo o cancelación de reservas:** a diferencia de `PUT /api/solicitudes-permisos/{id}/rechazar`, los endpoints `PUT /api/reservas/{id}/rechazar` y `/cancelar` no reciben cuerpo JSON ni almacenan motivo en el dominio (`ReservasController.cs`, `TransicionReservaService.cs`), por lo que la confirmación administrativa no solicita ni envía un campo `motivo`.
 - **Errores simulados vs. reales:** los códigos `401`, `403`, `404` y `409` se comprobaron tanto contra la API .NET real como en pruebas automatizadas; los escenarios de fallo de red (`TypeError: Failed to fetch`), respuesta `503 Service Unavailable` sanitizada y descarte determinista de respuestas retenidas tras cambio de sesión para `ejecutarConsultaReservasGestion` y `ejecutarTransicionReservaAdmin` se verificaron mediante pruebas automatizadas en `src/features/reservas/reservasService.test.ts`.
-- **Verificación en navegador:** el recorrido de navegador se ejecutó en Google Chrome local en modo headless controlado por CDP contra Vite y la API real; queda pendiente la revisión visual manual interactiva por parte del usuario antes de dar el bloque por `Validado`.
 
 ## 08. Evaluación climática
 
@@ -344,4 +344,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Revisar el Bloque 07: administración de reservas (`feature/frontend-reservations-admin`).
+Publicar el PR del Bloque 07 (`feature/frontend-reservations-admin`) y, después de su merge y actualización de `main`, comenzar el Bloque 08: evaluación climática (`feature/frontend-weather`).
