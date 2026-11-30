@@ -66,6 +66,11 @@ evidencia cuando corresponda.
   y `/activar`, creación de usuario (`POST /api/usuarios`), canje mediante
   confirmación explícita (`GET /api/activaciones?token=...`) y reenvío público
   (`POST /api/activaciones/reenviar`).
+- Bloque 03 en `feature/frontend-password-recovery`: pantallas públicas
+  `/recuperar-contrasena` y `/restablecer-contrasena`, solicitud de código
+  (`POST /api/recuperacion-contrasena` con `{ correo }` y respuesta neutral)
+  y canje (`POST /api/recuperacion-contrasena/cambio` con
+  `{ correo, codigo, contrasenaNueva }` sin `ñ`).
 
 ### Estado histórico documentado del backend (repositorio separado)
 
