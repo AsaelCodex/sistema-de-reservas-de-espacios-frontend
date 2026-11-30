@@ -17,7 +17,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | Bloque | Rama propuesta | Resultado | Dependencia | Estado |
 |---|---|---|---|---|
 | 01 | `feature/frontend-navigation` | Navegación, layout y contratos consolidados | Login integrado | Validado |
-| 02 | `feature/frontend-registration` | Registro, activación y reenvío | 01 y decisión de ruta de activación | Pendiente de revisión |
+| 02 | `feature/frontend-registration` | Registro, activación y reenvío | 01 y decisión de ruta de activación | Validado |
 | 03 | `feature/frontend-password-recovery` | Recuperación y canje de código | 01 | Pendiente |
 | 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 | Pendiente |
 | 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 | Pendiente |
@@ -55,6 +55,8 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## 02. Registro y activación
 
+**Estado:** Validado.
+
 - Rutas de pantalla propuestas: `/registro` y `/activar`.
 - Registro: `POST /api/usuarios` con `{ nombre, correo, contraseña }`. Mostrar resultado y siguiente paso de activación; no iniciar sesión automáticamente.
 - Decisión de transporte resuelta:
@@ -67,8 +69,8 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 **Aceptación:** registro → correo de prueba → enlace → activación → login funciona en navegador; token vencido, inválido o reutilizado y reenvío tienen mensajes controlados. No usar tokens de producción como datos de prueba.
 
 **Verificaciones ejecutadas:**
-- `npm test` (33 pruebas aprobadas en 4 suites, incluyendo regresiones de respuestas tardías de activación), `npm run lint` (0 errores) y `npm run build` (`tsc -b && vite build` exitoso).
-- Verificación en navegador (Chrome) contra la API .NET en Docker (`http://localhost:5137` con `App__PublicBaseUrl=http://localhost:5173` a través del proxy de Vite en `http://localhost:5173`):
+- **Pruebas automatizadas (`node --test`), linter y compilación:** `npm test` (33 pruebas aprobadas en 4 suites: contrato y servicio de registro/activación/reenvío, clasificación de errores `400`/`409` y 3 regresiones de respuestas tardías en el canje de activación), `npm run lint` (0 errores) y `npm run build` (`tsc -b && vite build` exitoso).
+- **Recorrido real ejecutado en navegador (Chrome) contra la API .NET en Docker (`http://localhost:5137` con `App__PublicBaseUrl=http://localhost:5173` a través del proxy de Vite en `http://localhost:5173`):**
   1. Registro válido (`POST /api/usuarios`, `201`, `auth: false`): crea cuenta inactiva, informa activación pendiente y no inicia sesión automáticamente.
   2. Correo duplicado (`409`): muestra error controlado conservando los valores del formulario.
   3. Login previo a activación (`POST /api/sesiones`, `403`): rechazado con mensaje de cuenta pendiente de activación.
@@ -79,7 +81,11 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
   8. Reenvío para cuenta inactiva (`POST /api/activaciones/reenviar`, `200`, `auth: false`): invalida el enlace anterior (`400`) y emite un enlace nuevo que activa la cuenta (`200`).
   9. Neutralidad del reenvío: correo registrado y correo no registrado devuelven `200` con el mismo mensaje público.
   10. Prevención de doble envío, navegación por foco/teclado y vista móvil (`375x667`) sin desbordamiento horizontal en `/registro` y `/activar`.
-- **Casos no verificados en E2E:** vencimiento por tiempo de un token de activación contra el contenedor en vivo (no existe endpoint público ni reloj manipulable desde el frontend para adelantar el vencimiento sin alterar la base de datos del backend; el rechazo de token vencido está cubierto en las pruebas del backend y su respuesta `400` en las pruebas unitarias del frontend).
+
+**Limitaciones conocidas:**
+- **Token vencido por tiempo en el recorrido E2E:** no se verificó contra el contenedor en vivo porque no existe endpoint público ni reloj manipulable desde el frontend para adelantar el vencimiento sin alterar la base de datos del backend (el rechazo por vencimiento está cubierto en las pruebas del backend y el tratamiento de `400` en las pruebas automatizadas del frontend).
+- **Cancelación en cliente vs. estado en servidor:** ignorar una respuesta tardía en `ActivationView` (cuando el usuario abandona `/activar` o cambia a otro token) evita alterar la URL o la vista actual en el navegador, pero no revierte un canje que el servidor ya haya confirmado.
+- **Entrega de correos en entorno local:** sin SMTP configurado, el backend escribe archivos `.eml` en `/app/correo-salida`; que el mensaje quede encolado o escrito en disco no demuestra entrega en un buzón externo.
 
 ## 03. Recuperación de contraseña
 
@@ -220,4 +226,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Publicar la rama `feature/frontend-navigation` y abrir su PR; después de fusionarlo en `main`, actualizar `main` e iniciar el bloque 02 (`feature/frontend-registration`) resolviendo la estrategia de transporte y URL pública para `/activar`.
+Publicar la rama `feature/frontend-registration` y abrir su PR; después de fusionarlo en `main`, actualizar `main` e iniciar el bloque 03 (`feature/frontend-password-recovery`).
