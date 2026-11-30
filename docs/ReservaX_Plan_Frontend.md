@@ -23,7 +23,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 | Validado |
 | 06 | `feature/frontend-reservations` | Crear, consultar y cancelar reservas propias | 05 para el recorrido de permiso concedido | Validado |
 | 07 | `feature/frontend-reservations-admin` | Gestión de estados de reservas por administrador | 06 | Validado |
-| 08 | `feature/frontend-weather` | Evaluación climática de una reserva | 06 | Implementado, pendiente de revisión |
+| 08 | `feature/frontend-weather` | Evaluación climática de una reserva | 06 | Validado |
 | 09 | `feature/frontend-documents` | Subida, listado, descarga y eliminación | 01 y extensión del cliente HTTP | Pendiente |
 | 10 | `feature/frontend-notifications` | Bandeja y preferencia de correo | 04, 05 y 07 para eventos reales | Pendiente |
 | 11 | `feature/frontend-users-admin` | Usuarios, roles, estado y acción de recuperación | 01; limitación de RF-CA-13 explícita | Pendiente |
@@ -262,7 +262,7 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## 08. Evaluación climática
 
-**Estado:** Implementado, pendiente de revisión.
+**Estado:** Validado.
 
 - Sección bajo una reserva visible al propietario o al administrador.
 - Consumir `GET /api/reservas/{id}/evaluacion-climatica`; la ubicación y configuración pertenecen al backend, no se envían como selector inventado desde React.
@@ -285,11 +285,12 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
   3. Al pulsar `Evaluar clima` en otra fila correspondiente a una fecha pasada, desaparece inmediatamente el resultado de la reserva anterior y se presenta la alerta `422` (`no_evaluable`) conservando la sesión activa y el listado de reservas.
   4. Con sesión de `Administrador` en `/admin/reservas`, pulsar `Evaluar clima` sobre la reserva ajena consulta `GET /api/reservas/{id}/evaluacion-climatica` (`200`) y presenta el pronóstico completo sin alterar el estado de la reserva.
   5. Foco accesible por teclado sobre las acciones del panel (`Actualizar pronóstico` / `Cerrar evaluación`) y presentación móvil en viewport `375x667` sin desbordamiento horizontal (`scrollWidth = 375 <= innerWidth = 375`).
+- **Revisión visual manual interactiva:** validada en navegador por el usuario sobre `/reservas` y `/admin/reservas`, confirmando la consulta bajo demanda de `GET /api/reservas/{id}/evaluacion-climatica`, la presentación del panel de pronóstico y orientación climática, el tratamiento de fechas/horarios no evaluables (`422`), la inmutabilidad del estado de la reserva y el comportamiento adaptable en escritorio y móvil.
 
 **Limitaciones conocidas:**
 - **Ubicación única del recinto en el backend vigente:** `OpcionesEvaluacionClimatica` configura una ubicación única para todos los espacios del recinto (`ITLA, La Caleta, Santo Domingo Este`, `18.4512, -69.6626`, `America/Santo_Domingo`) y no recibe parámetros de ubicación desde el cliente.
 - **Sanitización global de errores `5xx` (`502`, `503`, `504`):** por diseño del cliente HTTP (`createHttpApiError`, RD-08), toda respuesta `500–599` descarta el cuerpo devuelto por el servidor y presenta un mensaje público seguro en español sin exponer detalles ni respuestas del proveedor climático.
-- **Verificación real vs. simulada:** el pronóstico real `200 OK` (propietario y `Administrador`), los rechazos `401`, `403`, `404` y los casos `422` (fecha pasada y fecha fuera del horizonte de pronóstico) se verificaron contra la API .NET en ejecución; el caso de `advertenciaLluvia: true` cuando el clima real del día está por debajo del umbral (`29% < 60%`), las respuestas `502`/`503`/`504`, `400`, fallos de red y el descarte determinista de respuestas retenidas al cambiar de reserva o sesión se verificaron mediante pruebas automatizadas en `src/features/reservas/reservasService.test.ts`. Queda pendiente la revisión visual manual interactiva por parte del usuario antes de marcar el bloque como `Validado`.
+- **Verificación real vs. simulada:** el pronóstico real `200 OK` (propietario y `Administrador`), los rechazos `401`, `403`, `404` y los casos `422` (fecha pasada y fecha fuera del horizonte de pronóstico) se verificaron contra la API .NET en ejecución; el caso de `advertenciaLluvia: true` cuando el clima real del día está por debajo del umbral (`29% < 60%`), las respuestas `502`/`503`/`504`, `400`, fallos de red y el descarte determinista de respuestas retenidas al cambiar de reserva o sesión se verificaron mediante pruebas automatizadas en `src/features/reservas/reservasService.test.ts`.
 
 ## 09. Documentos
 
@@ -366,4 +367,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Revisar el Bloque 08: evaluación climática (`feature/frontend-weather`).
+Publicar el PR del Bloque 08 (`feature/frontend-weather`) y, después de su merge y actualización de `main`, comenzar el Bloque 09: Documentos (`feature/frontend-documents`).
