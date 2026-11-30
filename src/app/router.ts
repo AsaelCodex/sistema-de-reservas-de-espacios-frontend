@@ -321,6 +321,13 @@ export function getBrowserPathname(): string {
   return window.location.pathname || '/'
 }
 
+export function getBrowserSearch(): string {
+  if (typeof window === 'undefined') {
+    return ''
+  }
+  return window.location.search || ''
+}
+
 export function subscribeBrowserPathname(listener: () => void): () => void {
   if (typeof window !== 'undefined' && !popstateBound) {
     window.addEventListener('popstate', notifyRouteListeners)
@@ -332,16 +339,35 @@ export function subscribeBrowserPathname(listener: () => void): () => void {
   }
 }
 
-export function navigateTo(path: string, options: { replace?: boolean } = {}): void {
+export function navigateTo(
+  path: string,
+  options: { replace?: boolean; search?: string } = {}
+): void {
   if (typeof window === 'undefined') {
     return
   }
-  const target = normalizarPathname(path)
-  if (window.location.pathname !== target) {
+  const [rawPath, inlineSearch] = path.split('?', 2)
+  const targetPath = normalizarPathname(rawPath ?? '/')
+  const rawSearch =
+    options.search !== undefined
+      ? options.search
+      : inlineSearch !== undefined
+        ? `?${inlineSearch}`
+        : ''
+  const targetSearch =
+    rawSearch === '' || rawSearch === '?'
+      ? ''
+      : rawSearch.startsWith('?')
+        ? rawSearch
+        : `?${rawSearch}`
+  const targetUrl = `${targetPath}${targetSearch}`
+  const currentUrl = `${window.location.pathname}${window.location.search}`
+
+  if (currentUrl !== targetUrl) {
     if (options.replace) {
-      window.history.replaceState(null, '', target)
+      window.history.replaceState(null, '', targetUrl)
     } else {
-      window.history.pushState(null, '', target)
+      window.history.pushState(null, '', targetUrl)
     }
   }
   notifyRouteListeners()

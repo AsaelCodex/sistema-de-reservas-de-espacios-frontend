@@ -1,6 +1,17 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type MouseEvent } from 'react'
+import { navigateTo } from '../../../app/router.ts'
 import { useAuth } from '../AuthContext.ts'
 import { clasificarErrorLogin, type ErrorLoginClasificado } from '../types/auth.ts'
+
+function esEnlaceNormal(event: MouseEvent<HTMLAnchorElement>): boolean {
+  return (
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.shiftKey
+  )
+}
 
 function obtenerErrorCampo(
   fieldErrors: Record<string, string[]>,
@@ -180,6 +191,51 @@ export function LoginView() {
             {enviando ? 'Verificando acceso...' : 'Iniciar sesión'}
           </button>
         </form>
+
+        <footer className="auth-footer-links" aria-label="Enlaces de acceso">
+          <p>
+            ¿No tienes cuenta?{' '}
+            <a
+              href="/registro"
+              onClick={(event) => {
+                if (esEnlaceNormal(event)) {
+                  event.preventDefault()
+                  navigateTo('/registro')
+                }
+              }}
+            >
+              Crear cuenta
+            </a>
+          </p>
+          <p>
+            ¿Tu cuenta aún no está activa?{' '}
+            <a
+              href="/activar"
+              onClick={(event) => {
+                if (esEnlaceNormal(event)) {
+                  event.preventDefault()
+                  navigateTo('/activar')
+                }
+              }}
+            >
+              Activar o reenviar enlace
+            </a>
+          </p>
+          <p>
+            ¿Olvidaste tu contraseña?{' '}
+            <a
+              href="/recuperar-contrasena"
+              onClick={(event) => {
+                if (esEnlaceNormal(event)) {
+                  event.preventDefault()
+                  navigateTo('/recuperar-contrasena')
+                }
+              }}
+            >
+              Recuperar contraseña
+            </a>
+          </p>
+        </footer>
       </section>
     </main>
   )
