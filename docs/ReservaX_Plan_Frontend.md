@@ -21,7 +21,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | 03 | `feature/frontend-password-recovery` | Recuperación y canje de código | 01 | Validado |
 | 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 | Validado |
 | 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 | Validado |
-| 06 | `feature/frontend-reservations` | Crear, consultar y cancelar reservas propias | 05 para el recorrido de permiso concedido | Implementado, pendiente de revisión |
+| 06 | `feature/frontend-reservations` | Crear, consultar y cancelar reservas propias | 05 para el recorrido de permiso concedido | Validado |
 | 07 | `feature/frontend-reservations-admin` | Gestión de estados de reservas por administrador | 06 | Pendiente |
 | 08 | `feature/frontend-weather` | Evaluación climática de una reserva | 06 | Pendiente |
 | 09 | `feature/frontend-documents` | Subida, listado, descarga y eliminación | 01 y extensión del cliente HTTP | Pendiente |
@@ -182,7 +182,7 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## 06. Reservas propias
 
-**Estado:** Implementado, pendiente de revisión.
+**Estado:** Validado.
 
 - Pantallas `/reservas` y `/reservas/nueva`.
 - Crear: `POST /api/reservas` con `{ espacio, fecha, horaInicio, horaFin }`.
@@ -206,6 +206,7 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
   8. Intentar cancelar una reserva ajena desde otro usuario `Estandar` (`B` con permiso `CrearReserva` propio) mediante `PUT /api/reservas/{id}/cancelar` recibe `403 Forbidden` (`{ mensaje: "El actor no cumple la condición requerida para la transición de Solicitada a Cancelada." }`).
   9. El propietario cancela su reserva en estado `Solicitada` (`PUT /api/reservas/{id}/cancelar` → `200 OK`, estado `Cancelada`) y también una reserva previamente llevada a `Confirmada` vía endpoint administrativo existente (`PUT /api/reservas/{id}/confirmar` → `200`, luego `PUT /cancelar` → `200`).
   10. Intentar volver a cancelar una reserva en estado terminal (`Cancelada` o `Rechazada` preparada por API) recibe `409 Conflict` (`{ mensaje: "La transición de Cancelada a Cancelada no está permitida." }`), y un ID inexistente recibe `404 Not Found`.
+  11. Precisión `TimeSpan` subsegundo contrastada con el backend en vivo: `POST /api/reservas` con `{ horaInicio: "09:00:00.1234567", horaFin: "09:00:00.2500000" }` devuelve `201 Created` y `GET /api/reservas/mias` serializa las fracciones de hasta 7 dígitos sin truncamiento (`"09:00:00.1234567"`, `"09:00:00.2500000"`), las cuales el cliente normaliza, compara en ticks (`100 ns`) y presenta sin pérdida de precisión.
 - **Recorrido automatizado en navegador real (Google Chrome headless vía protocolo CDP contra Vite `http://localhost:5173` y la API .NET `http://localhost:5137`):**
   1. Sin sesión (`a`), navegar a `/reservas` y `/reservas/nueva` redirige a `/login`.
   2. Con un usuario `Estandar` sin permiso (`b`), enviar el formulario en `/reservas/nueva` emite `POST /api/reservas` (`403`), muestra alerta con categoría `permiso_requerido`, conserva intactos la sesión y los valores del formulario, y ofrece el enlace a `/permisos` (que navega a `/permisos`).
@@ -319,4 +320,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Revisar la rama `feature/frontend-reservations` (Bloque 06) y abrir su PR; después de su validación y merge en `main`, iniciar el bloque 07: administración de reservas (`feature/frontend-reservations-admin`).
+Publicar la rama `feature/frontend-reservations` y abrir su PR; después del merge en `main`, iniciar el bloque 07: administración de reservas (`feature/frontend-reservations-admin`).
