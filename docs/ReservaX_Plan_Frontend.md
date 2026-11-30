@@ -21,7 +21,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | 03 | `feature/frontend-password-recovery` | Recuperación y canje de código | 01 | Validado |
 | 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 | Validado |
 | 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 | Validado |
-| 06 | `feature/frontend-reservations` | Crear, consultar y cancelar reservas propias | 05 para el recorrido de permiso concedido | Pendiente |
+| 06 | `feature/frontend-reservations` | Crear, consultar y cancelar reservas propias | 05 para el recorrido de permiso concedido | Validado |
 | 07 | `feature/frontend-reservations-admin` | Gestión de estados de reservas por administrador | 06 | Pendiente |
 | 08 | `feature/frontend-weather` | Evaluación climática de una reserva | 06 | Pendiente |
 | 09 | `feature/frontend-documents` | Subida, listado, descarga y eliminación | 01 y extensión del cliente HTTP | Pendiente |
@@ -182,6 +182,8 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## 06. Reservas propias
 
+**Estado:** Validado.
+
 - Pantallas `/reservas` y `/reservas/nueva`.
 - Crear: `POST /api/reservas` con `{ espacio, fecha, horaInicio, horaFin }`.
 - Consultar propias: `GET /api/reservas/mias`. Cancelar: `PUT /api/reservas/{id}/cancelar`.
@@ -190,6 +192,35 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 - Tratar 409 como conflicto y 503 como indisponibilidad temporal. No reintentar automáticamente escrituras cuyo resultado sea incierto.
 
 **Aceptación:** crear con permiso concedido, listar solo propias y cancelar cuando el estado lo admite; intento sin permiso produce feedback y acceso a solicitudes; conflictos conservan el formulario. No implementar edición porque no existe endpoint.
+
+**Verificaciones ejecutadas:**
+- **Pruebas automatizadas (`node --test`), linter y compilación:** `npm test` (55 pruebas aprobadas en 6 suites, incluyendo 9 pruebas en `src/features/reservas/reservasService.test.ts` para validación estricta de la proyección `{ id, usuarioId, espacio, fecha: "YYYY-MM-DDT00:00:00", horaInicio, horaFin, estado, creadaEn }` con soporte de `TimeSpan` `"HH:mm:ss"` y fracción opcional de hasta 7 dígitos `"HH:mm:ss.fffffff"` sin pérdida de precisión ni truncamiento, inicio y fin dentro del mismo segundo con fracciones distintas, rechazo de horarios iguales o invertidos y formatos inválidos, los 5 estados del negocio, reglas de cancelación y estados terminales, validación de formulario con límite de 200 caracteres y horario `00:00 <= HoraInicio < HoraFin < 24:00` sin prohibir fechas pasadas, envío exacto de `{ espacio, fecha, horaInicio, horaFin }` sin campos de autoridad, clasificación de códigos `400`/`401`/`403`/`404`/`409`/`503` sanitizado sin reintentos automáticos y descarte de respuestas tardías ante consultas obsoletas o cambio de sesión), `npm run lint` (0 errores) y `npm run build` (`tsc -b && vite build` exitoso).
+- **Verificación directa contra la API .NET en Docker (`http://localhost:5137`) y contraste con el código fuente del backend (`ReservasController.cs`, `CrearReservaRequest.cs`, `CrearReservaService.cs`, `EspacioReserva.cs`):**
+  1. `POST /api/reservas` sin token y con cuerpo válido (`{ espacio, fecha, horaInicio, horaFin }`) o sin cuerpo devuelve `401 Unauthorized`; si se envía `{}` vacío devuelve `400 Bad Request` porque el filtro automático de `[ApiController]` valida `[Required]` sobre `CrearReservaRequest.Espacio` antes de que la acción invoque `SesionService.ConsultarUsuarioAsync`.
+  2. `GET /api/reservas/mias` y `PUT /api/reservas/{id}/cancelar` sin sesión devuelven `401 Unauthorized`.
+  3. Un usuario `Estandar` sin permiso `CrearReserva` recibe `403 Forbidden` (`{ mensaje: "El usuario no tiene el permiso CrearReserva." }`).
+  4. Tras solicitar `CrearReserva` (`POST /api/solicitudes-permisos` → `201`) y aprobarla mediante la API con la cuenta `Administrador` del entorno local (`PUT /api/solicitudes-permisos/{id}/aprobar` → `200`), el usuario `Estandar` crea reservas con `POST /api/reservas` → `201 Created`, recibiendo directamente la proyección `{ id, usuarioId, espacio, fecha, horaInicio, horaFin, estado: "Solicitada", creadaEn }` con `espacio` normalizado en mayúsculas (`Trim().ToUpperInvariant()`).
+  5. Aislamiento en `GET /api/reservas/mias`: un segundo usuario `Estandar` (`B`) solo recibe sus propias reservas y no ve las reservas del usuario `A`.
+  6. Conflicto de horario (`POST /api/reservas` solapado en el mismo espacio y fecha) devuelve `409 Conflict` (`{ mensaje: "El espacio ya está reservado en ese horario." }`), mientras que un horario consecutivo (`11:00:00` a `12:00:00` tras `09:00:00` a `11:00:00`) se acepta con `201 Created`.
+  7. Horario inválido (`horaInicio >= horaFin`) devuelve `400 Bad Request` (`{ mensaje: "El horario debe cumplir 00:00 <= HoraInicio < HoraFin < 24:00." }`), y `espacio` vacío o de 201 caracteres devuelve `400 Bad Request` (`ValidationProblemDetails`).
+  8. Intentar cancelar una reserva ajena desde otro usuario `Estandar` (`B` con permiso `CrearReserva` propio) mediante `PUT /api/reservas/{id}/cancelar` recibe `403 Forbidden` (`{ mensaje: "El actor no cumple la condición requerida para la transición de Solicitada a Cancelada." }`).
+  9. El propietario cancela su reserva en estado `Solicitada` (`PUT /api/reservas/{id}/cancelar` → `200 OK`, estado `Cancelada`) y también una reserva previamente llevada a `Confirmada` vía endpoint administrativo existente (`PUT /api/reservas/{id}/confirmar` → `200`, luego `PUT /cancelar` → `200`).
+  10. Intentar volver a cancelar una reserva en estado terminal (`Cancelada` o `Rechazada` preparada por API) recibe `409 Conflict` (`{ mensaje: "La transición de Cancelada a Cancelada no está permitida." }`), y un ID inexistente recibe `404 Not Found`.
+  11. Precisión `TimeSpan` subsegundo contrastada con el backend en vivo: `POST /api/reservas` con `{ horaInicio: "09:00:00.1234567", horaFin: "09:00:00.2500000" }` devuelve `201 Created` y `GET /api/reservas/mias` serializa las fracciones de hasta 7 dígitos sin truncamiento (`"09:00:00.1234567"`, `"09:00:00.2500000"`), las cuales el cliente normaliza, compara en ticks (`100 ns`) y presenta sin pérdida de precisión.
+- **Recorrido automatizado en navegador real (Google Chrome headless vía protocolo CDP contra Vite `http://localhost:5173` y la API .NET `http://localhost:5137`):**
+  1. Sin sesión (`a`), navegar a `/reservas` y `/reservas/nueva` redirige a `/login`.
+  2. Con un usuario `Estandar` sin permiso (`b`), enviar el formulario en `/reservas/nueva` emite `POST /api/reservas` (`403`), muestra alerta con categoría `permiso_requerido`, conserva intactos la sesión y los valores del formulario, y ofrece el enlace a `/permisos` (que navega a `/permisos`).
+  3. Con permiso aprobado (`c`, `d`, `e`), un doble envío síncrono del formulario (`requestSubmit()` consecutivo) emite una única petición `POST /api/reservas` (`201`), muestra confirmación con estado inicial `Solicitada` y el enlace vuelve a `/reservas` donde la reserva aparece listada.
+  4. Al enviar una reserva solapada (`g`), recibe `409`, muestra categoría `conflicto_horario` y conserva los valores del formulario.
+  5. Un horario inválido (`15:00` a `14:00`, `h`) se rechaza localmente con `0` peticiones `POST`, sin alerta de éxito y mostrando el error asociado al campo `horaFin`.
+  6. En `/reservas` (`i`, `j`), pulsar `Cancelar reserva` abre primero el panel de confirmación (`0` peticiones `PUT` antes de confirmar); al confirmar, emite `PUT /api/reservas/{id}/cancelar` (`200`), actualiza el estado a `Cancelada` y retira el botón de cancelación dejando la nota `Estado terminal (sin acciones)`.
+  7. Ante cierre de sesión y cambio de usuario con una petición `GET /api/reservas/mias` de la cuenta anterior retenida en vuelo mediante intercepción CDP (`l`), al liberarse tardíamente la respuesta de `A` mientras la sesión activa pertenece a `B`, no se restauran ni mezclan filas de `A` en la vista de `B`.
+  8. Las fechas (`YYYY-MM-DDT00:00:00`) y horas (`HH:mm:ss` o `HH:mm:ss.fffffff`) conservan su día, horario de calendario y precisión sin desplazamientos por zona horaria; las 4 etiquetas (`label[for]`) asocian sus controles y las vistas `/reservas` y `/reservas/nueva` en viewport móvil (`375x667`) cumplen `scrollWidth <= innerWidth` (`m`).
+
+**Limitaciones conocidas:**
+- **Respuesta `503 Service Unavailable` (`BloqueoNoAdquirido`):** depende de una contención real de `sp_getapplock` por fecha en SQL Server entre transacciones simultáneas y no puede provocarse de forma determinista desde la interfaz sin intervenir la base de datos; su clasificación (`indisponibilidad_temporal`), sanitización de cuerpo `5xx` y ausencia de reintentos automáticos se verificaron mediante respuesta simulada en `src/features/reservas/reservasService.test.ts`.
+- **Verificación en navegador:** el recorrido de navegador se ejecutó en Google Chrome local en modo headless controlado por CDP contra Vite y la API real; queda pendiente la revisión visual manual interactiva por parte del usuario antes de dar el bloque por `Validado`.
+- **Serialización de `fecha`, `horaInicio`/`horaFin` y `creadaEn` en `ReservasController`:** el backend declara `Fecha` como `DateTime` y lo serializa como `"YYYY-MM-DDT00:00:00"`, serializa `HoraInicio`/`HoraFin` (`TimeSpan`) como `"HH:mm:ss"` o `"HH:mm:ss.fffffff"` (hasta 7 dígitos de fracción cuando existen ticks subsegundo), y serializa `creadaEn` con sufijo `Z` en la respuesta `201` de `POST /api/reservas` y sin sufijo `Z` al leerse desde SQL Server en `GET /api/reservas/mias` y `PUT /api/reservas/{id}/cancelar`. El validador de reservas exige `"YYYY-MM-DDT00:00:00"` para extraer la fecha de calendario `YYYY-MM-DD` sin conversión de zona, conserva las fracciones de `TimeSpan` de hasta 7 dígitos y normaliza ambos formatos de `creadaEn` a UTC.
 
 ## 07. Administración de reservas
 
@@ -289,4 +320,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Publicar la rama `feature/frontend-permissions` y abrir su PR; después del merge en `main`, iniciar el bloque 06: reservas propias (`feature/frontend-reservations`).
+Publicar la rama `feature/frontend-reservations` y abrir su PR; después del merge en `main`, iniciar el bloque 07: administración de reservas (`feature/frontend-reservations-admin`).

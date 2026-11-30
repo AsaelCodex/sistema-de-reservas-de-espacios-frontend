@@ -1,0 +1,851 @@
+import assert from 'node:assert/strict'
+import { beforeEach, describe, it } from 'node:test'
+import { setSessionToken } from '../../shared/api/httpClient.ts'
+import type { ApiConfig } from '../../shared/config/env.ts'
+import {
+  establecerSesion,
+  getSessionSnapshot,
+  limpiarSesionEnMemoria,
+} from '../auth/sessionStore.ts'
+import {
+  cancelarReserva,
+  consultarReservasPropias,
+  crearReserva,
+  ejecutarCancelarReserva,
+  ejecutarConsultaReservasPropias,
+  ejecutarCrearReserva,
+} from './reservasService.ts'
+import {
+  clasificarErrorCancelarReserva,
+  clasificarErrorCrearReserva,
+  esEstadoReservaTerminal,
+  ESTADOS_RESERVA_CANCELABLES,
+  ESTADOS_RESERVA_TERMINALES,
+  formatearFechaCalendario,
+  formatearHoraCalendario,
+  LONGITUD_MAXIMA_ESPACIO_RESERVA,
+  normalizarHoraTimeSpan,
+  parsearSegundosHoraReserva,
+  parsearTicksHoraReserva,
+  puedeCancelarReservaPropia,
+  validarFormularioCrearReserva,
+  validarListaReservas,
+  validarReservaItem,
+} from './types/reservas.ts'
+
+const testConfig: ApiConfig = {
+  baseUrl: 'http://localhost:5000',
+  mode: 'cors-origin',
+}
+
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8' },
+  })
+}
+
+async function autenticarUsuarioPrueba(usuario: {
+  readonly id: string
+  readonly nombre: string
+  readonly correo: string
+  readonly rol: 'Administrador' | 'Estandar'
+  readonly token: string
+}) {
+  await establecerSesion(
+    {
+      token: usuario.token,
+      vencimiento: '2026-12-31T23:59:59Z',
+    },
+    {
+      config: testConfig,
+      fetchImpl: async () => jsonResponse(200, usuario),
+    }
+  )
+}
+
+describe('reservasService y contratos de reservas propias (Bloque 06)', () => {
+  beforeEach(() => {
+    limpiarSesionEnMemoria()
+    setSessionToken(null)
+  })
+
+  it('valida la proyección real { id, usuarioId, espacio, fecha, horaInicio, horaFin, estado, creadaEn }, los 5 estados y el tratamiento de fecha/hora como calendario', () => {
+    const base = {
+      id: '11111111-1111-1111-1111-111111111111',
+      usuarioId: '22222222-2222-2222-2222-222222222222',
+      espacio: 'LAB-REDES-A1',
+      fecha: '2026-12-05T00:00:00',
+      horaInicio: '09:00:00',
+      horaFin: '11:30:00',
+      estado: 'Solicitada',
+      creadaEn: '2026-11-30T19:15:00.1234567',
+    }
+
+    const validada = validarReservaItem(base)
+    assert.equal(validada.id, base.id)
+    assert.equal(validada.usuarioId, base.usuarioId)
+    assert.equal(validada.espacio, 'LAB-REDES-A1')
+    assert.equal(validada.fecha, '2026-12-05')
+    assert.equal(validada.horaInicio, '09:00:00')
+    assert.equal(validada.horaFin, '11:30:00')
+    assert.equal(validada.estado, 'Solicitada')
+    assert.equal(validada.creadaEn, '2026-11-30T19:15:00.1234567Z')
+
+    // Fechas y horas tratadas como valores de calendario sin desplazamientos UTC
+    assert.equal(formatearFechaCalendario('2026-12-05'), '05/12/2026')
+    assert.equal(formatearFechaCalendario('2026-01-01'), '01/01/2026')
+    assert.equal(formatearHoraCalendario('09:00:00'), '09:00')
+    assert.equal(formatearHoraCalendario('11:30:45'), '11:30:45')
+    assert.equal(normalizarHoraTimeSpan('09:00'), '09:00:00')
+    assert.equal(normalizarHoraTimeSpan('09:00:00'), '09:00:00')
+
+    // Los 5 estados reales del negocio
+    const estados = [
+      'Solicitada',
+      'Confirmada',
+      'Rechazada',
+      'Cancelada',
+      'Finalizada',
+    ] as const
+    const lista = validarListaReservas(
+      estados.map((estado, idx) => ({
+        ...base,
+        id: `11111111-1111-1111-1111-11111111111${idx}`,
+        estado,
+      }))
+    )
+    assert.equal(lista.length, 5)
+
+    // Acciones visibles: solo Solicitada y Confirmada admiten cancelación; Rechazada, Cancelada y Finalizada son terminales
+    assert.deepEqual(ESTADOS_RESERVA_CANCELABLES, ['Solicitada', 'Confirmada'])
+    assert.deepEqual(ESTADOS_RESERVA_TERMINALES, [
+      'Rechazada',
+      'Cancelada',
+      'Finalizada',
+    ])
+
+    assert.equal(puedeCancelarReservaPropia('Solicitada'), true)
+    assert.equal(puedeCancelarReservaPropia('Confirmada'), true)
+    assert.equal(puedeCancelarReservaPropia('Rechazada'), false)
+    assert.equal(puedeCancelarReservaPropia('Cancelada'), false)
+    assert.equal(puedeCancelarReservaPropia('Finalizada'), false)
+
+    assert.equal(esEstadoReservaTerminal('Solicitada'), false)
+    assert.equal(esEstadoReservaTerminal('Confirmada'), false)
+    assert.equal(esEstadoReservaTerminal('Rechazada'), true)
+    assert.equal(esEstadoReservaTerminal('Cancelada'), true)
+    assert.equal(esEstadoReservaTerminal('Finalizada'), true)
+
+    // Rechaza estados de la máquina de permisos (RF-NEG-09) o datos corruptos
+    assert.throws(() =>
+      validarReservaItem({
+        ...base,
+        estado: 'Pendiente',
+      })
+    )
+    assert.throws(() =>
+      validarReservaItem({
+        ...base,
+        estado: 'Aplicada',
+      })
+    )
+    // El backend serializa DateTime como YYYY-MM-DDT00:00:00; otros formatos no son el contrato
+    assert.throws(() => validarReservaItem({ ...base, fecha: '2026-12-05' }))
+    assert.throws(() =>
+      validarReservaItem({ ...base, fecha: '2026-12-05T04:00:00Z' })
+    )
+    assert.throws(() => validarReservaItem({ ...base, horaInicio: '09:00' }))
+    assert.throws(() =>
+      validarReservaItem({
+        ...base,
+        fecha: '2026-02-30T00:00:00',
+      })
+    )
+    assert.throws(() =>
+      validarReservaItem({
+        ...base,
+        horaInicio: '14:00:00',
+        horaFin: '12:00:00',
+      })
+    )
+  })
+
+  it('valida el formulario conforme al contrato del backend (límite 200 caracteres, TimeSpan inicio < fin, sin prohibir fechas pasadas)', () => {
+    // Fecha pasada permitida por el contrato de creación de reserva
+    const pasadaValida = validarFormularioCrearReserva({
+      espacio: '  Aula Magna 101  ',
+      fecha: '2024-05-10',
+      horaInicio: '08:00',
+      horaFin: '10:30',
+    })
+    assert.equal(pasadaValida.valido, true)
+    assert.deepEqual(pasadaValida.payload, {
+      espacio: 'Aula Magna 101',
+      fecha: '2024-05-10',
+      horaInicio: '08:00:00',
+      horaFin: '10:30:00',
+    })
+
+    // Espacio vacío o > 200 caracteres
+    const espacioVacio = validarFormularioCrearReserva({
+      espacio: '   ',
+      fecha: '2026-12-05',
+      horaInicio: '09:00',
+      horaFin: '10:00',
+    })
+    assert.equal(espacioVacio.valido, false)
+    assert.ok(espacioVacio.erroresCampos.espacio)
+
+    const espacioExcedido = validarFormularioCrearReserva({
+      espacio: 'A'.repeat(LONGITUD_MAXIMA_ESPACIO_RESERVA + 1),
+      fecha: '2026-12-05',
+      horaInicio: '09:00',
+      horaFin: '10:00',
+    })
+    assert.equal(espacioExcedido.valido, false)
+    assert.ok(espacioExcedido.erroresCampos.espacio?.includes('200'))
+
+    // Horario inválido: inicio >= fin
+    const horarioIgual = validarFormularioCrearReserva({
+      espacio: 'Sala B',
+      fecha: '2026-12-05',
+      horaInicio: '10:00',
+      horaFin: '10:00',
+    })
+    assert.equal(horarioIgual.valido, false)
+    assert.ok(horarioIgual.erroresCampos.horaFin)
+
+    const horarioInvertido = validarFormularioCrearReserva({
+      espacio: 'Sala B',
+      fecha: '2026-12-05',
+      horaInicio: '15:00',
+      horaFin: '14:00',
+    })
+    assert.equal(horarioInvertido.valido, false)
+    assert.ok(horarioInvertido.erroresCampos.horaFin)
+  })
+
+  it('envía exactamente { espacio, fecha, horaInicio, horaFin } en POST /api/reservas sin campos de autoridad, consulta GET /api/reservas/mias y envía PUT /api/reservas/{id}/cancelar', async () => {
+    await autenticarUsuarioPrueba({
+      id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      nombre: 'Laura Estándar',
+      correo: 'laura@itla.edu.do',
+      rol: 'Estandar',
+      token: 'token-laura',
+    })
+
+    const calls: Array<{
+      url: string
+      method: string | undefined
+      authHeader: string | undefined
+      body: string | undefined
+    }> = []
+
+    const fetchMock: typeof fetch = async (input, init) => {
+      const url = String(input)
+      const headers = (init?.headers ?? {}) as Record<string, string>
+      const body = typeof init?.body === 'string' ? init.body : undefined
+      calls.push({
+        url,
+        method: init?.method,
+        authHeader: headers.Authorization,
+        body,
+      })
+
+      if (url.endsWith('/api/reservas') && init?.method === 'POST') {
+        return jsonResponse(201, {
+          id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+          usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+          espacio: 'LAB-101',
+          fecha: '2026-12-10T00:00:00',
+          horaInicio: '09:00:00',
+          horaFin: '11:00:00',
+          estado: 'Solicitada',
+          creadaEn: '2026-11-30T19:20:00.1234567Z',
+        })
+      }
+
+      if (url.endsWith('/api/reservas/mias') && init?.method === 'GET') {
+        return jsonResponse(200, [
+          {
+            id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+            usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+            espacio: 'LAB-101',
+            fecha: '2026-12-10T00:00:00',
+            horaInicio: '09:00:00',
+            horaFin: '11:00:00',
+            estado: 'Solicitada',
+            creadaEn: '2026-11-30T19:20:00.1234567',
+          },
+        ])
+      }
+
+      if (
+        url.endsWith(
+          '/api/reservas/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb/cancelar'
+        ) &&
+        init?.method === 'PUT'
+      ) {
+        return jsonResponse(200, {
+          id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+          usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+          espacio: 'LAB-101',
+          fecha: '2026-12-10T00:00:00',
+          horaInicio: '09:00:00',
+          horaFin: '11:00:00',
+          estado: 'Cancelada',
+          creadaEn: '2026-11-30T19:20:00.1234567',
+        })
+      }
+
+      return jsonResponse(404, { mensaje: 'Ruta no esperada' })
+    }
+
+    const creada = await crearReserva(
+      {
+        espacio: '  LAB-101  ',
+        fecha: '2026-12-10',
+        horaInicio: '09:00',
+        horaFin: '11:00',
+      },
+      { config: testConfig, fetchImpl: fetchMock }
+    )
+
+    assert.equal(creada.reserva?.estado, 'Solicitada')
+    const parsedPayload = JSON.parse(calls[0]?.body ?? '{}') as Record<
+      string,
+      unknown
+    >
+    assert.deepEqual(parsedPayload, {
+      espacio: 'LAB-101',
+      fecha: '2026-12-10',
+      horaInicio: '09:00:00',
+      horaFin: '11:00:00',
+    })
+    assert.equal('usuarioId' in parsedPayload, false)
+    assert.equal('rol' in parsedPayload, false)
+    assert.equal('estado' in parsedPayload, false)
+    assert.equal('creadaEn' in parsedPayload, false)
+    assert.equal(calls[0]?.authHeader, 'Bearer token-laura')
+
+    const mias = await consultarReservasPropias({
+      config: testConfig,
+      fetchImpl: fetchMock,
+    })
+    assert.equal(mias.length, 1)
+    assert.equal(mias[0]?.fecha, '2026-12-10')
+    assert.equal(calls[1]?.authHeader, 'Bearer token-laura')
+
+    const cancelada = await cancelarReserva(
+      'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+      { config: testConfig, fetchImpl: fetchMock }
+    )
+    assert.equal(cancelada.reserva?.estado, 'Cancelada')
+    assert.equal(calls[2]?.method, 'PUT')
+    assert.equal(calls[2]?.body, undefined)
+    assert.equal(calls[2]?.authHeader, 'Bearer token-laura')
+  })
+
+  it('distingue 400, 401, 403 (con enlace a /permisos al crear), 404, 409 y 503 sanitizado sin reintentar escrituras', async () => {
+    await autenticarUsuarioPrueba({
+      id: 'cccccccc-cccc-cccc-cccc-cccccccccccc',
+      nombre: 'Pedro Estándar',
+      correo: 'pedro@itla.edu.do',
+      rol: 'Estandar',
+      token: 'token-pedro',
+    })
+
+    // 403 por falta de permiso CrearReserva conserva sesión y ofrece ir a /permisos
+    const sinPermiso = await ejecutarCrearReserva(
+      {
+        espacio: 'LAB-201',
+        fecha: '2026-12-12',
+        horaInicio: '10:00:00',
+        horaFin: '12:00:00',
+      },
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: async () =>
+          jsonResponse(403, {
+            mensaje: 'El usuario no tiene el permiso CrearReserva.',
+          }),
+      }
+    )
+    assert.equal(sinPermiso?.errorAccion?.categoria, 'permiso_requerido')
+    assert.equal(sinPermiso?.errorAccion?.ofrecerSolicitarPermiso, true)
+    assert.equal(getSessionSnapshot().status, 'authenticated')
+
+    // 409 conflicto de horario al crear
+    const conflictoHorario = await ejecutarCrearReserva(
+      {
+        espacio: 'LAB-201',
+        fecha: '2026-12-12',
+        horaInicio: '10:00:00',
+        horaFin: '12:00:00',
+      },
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: async () =>
+          jsonResponse(409, {
+            mensaje: 'El espacio ya está reservado en ese horario.',
+          }),
+      }
+    )
+    assert.equal(conflictoHorario?.errorAccion?.categoria, 'conflicto_horario')
+    assert.equal(conflictoHorario?.errorAccion?.ofrecerSolicitarPermiso, false)
+
+    // 503 bloqueo por fecha no adquirido (mantiene sanitización centralizada de 5xx y no reintenta)
+    let intentos503 = 0
+    const indisponible503 = await ejecutarCrearReserva(
+      {
+        espacio: 'LAB-201',
+        fecha: '2026-12-12',
+        horaInicio: '10:00:00',
+        horaFin: '12:00:00',
+      },
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: async () => {
+          intentos503 += 1
+          return jsonResponse(503, {
+            mensaje:
+              'System.Data.SqlClient.SqlException: sp_getapplock internal trace /app/src/ReservaRepository.cs',
+          })
+        },
+      }
+    )
+    assert.equal(intentos503, 1)
+    assert.equal(
+      indisponible503?.errorAccion?.categoria,
+      'indisponibilidad_temporal'
+    )
+    assert.ok(
+      !indisponible503?.errorAccion?.mensaje.includes('SqlException'),
+      'El cliente HTTP debe mantener la sanitización centralizada de errores 5xx'
+    )
+
+    // 400 error de validación del servidor
+    const validacion400 = clasificarErrorCrearReserva(
+      await crearReserva(
+        {
+          espacio: 'LAB-201',
+          fecha: '2026-12-12',
+          horaInicio: '14:00:00',
+          horaFin: '12:00:00',
+        },
+        {
+          config: testConfig,
+          fetchImpl: async () =>
+            jsonResponse(400, {
+              mensaje:
+                'El horario debe cumplir 00:00 <= HoraInicio < HoraFin < 24:00.',
+            }),
+        }
+      ).catch((err) => err)
+    )
+    assert.equal(validacion400.categoria, 'validacion')
+
+    // 403 al intentar cancelar una reserva ajena conserva la sesión
+    const cancelarAjena403 = await ejecutarCancelarReserva(
+      '99999999-9999-9999-9999-999999999999',
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: async () =>
+          jsonResponse(403, {
+            mensaje:
+              'El actor no cumple la condición requerida para la transición de Solicitada a Cancelada.',
+          }),
+      }
+    )
+    assert.equal(cancelarAjena403?.errorAccion?.categoria, 'acceso_denegado')
+    assert.equal(getSessionSnapshot().status, 'authenticated')
+
+    // 409 conflicto al cancelar una reserva que ya cambió a un estado terminal exige recargar listado
+    const conflictoCancelar409 = clasificarErrorCancelarReserva(
+      await cancelarReserva('99999999-9999-9999-9999-999999999999', {
+        config: testConfig,
+        fetchImpl: async () =>
+          jsonResponse(409, {
+            mensaje: 'La transición de Cancelada a Cancelada no está permitida.',
+          }),
+      }).catch((err) => err)
+    )
+    assert.equal(conflictoCancelar409.categoria, 'conflicto_estado')
+    assert.equal(conflictoCancelar409.requiereActualizarListado, true)
+
+    // 404 al cancelar una reserva inexistente exige recargar listado
+    const noEncontrada404 = await ejecutarCancelarReserva(
+      '88888888-8888-8888-8888-888888888888',
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: async () =>
+          jsonResponse(404, {
+            mensaje: 'La reserva indicada no existe.',
+          }),
+      }
+    )
+    assert.equal(
+      noEncontrada404?.errorAccion?.categoria,
+      'reserva_no_encontrada'
+    )
+    assert.equal(noEncontrada404?.errorAccion?.requiereActualizarListado, true)
+
+    // Fallo de red en escritura no reintenta automáticamente
+    let intentosRed = 0
+    const falloRed = await ejecutarCrearReserva(
+      {
+        espacio: 'LAB-201',
+        fecha: '2026-12-12',
+        horaInicio: '10:00:00',
+        horaFin: '12:00:00',
+      },
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: async () => {
+          intentosRed += 1
+          throw new TypeError('Failed to fetch')
+        },
+      }
+    )
+    assert.equal(intentosRed, 1)
+    assert.equal(falloRed?.errorAccion?.categoria, 'conexion')
+
+    // 401 invalida centralizadamente la sesión activa
+    await ejecutarConsultaReservasPropias(
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: async () =>
+          jsonResponse(401, {
+            mensaje: 'Se requiere una sesión válida.',
+          }),
+      }
+    )
+    assert.equal(getSessionSnapshot().status, 'anonymous')
+    assert.equal(getSessionSnapshot().motivoInvalidez, 'sesion_expirada')
+  })
+
+  it('descarta respuestas tardías de consultas o escrituras cuando otra operación las reemplaza o cuando cambia/cierra la sesión', async () => {
+    await autenticarUsuarioPrueba({
+      id: '11111111-2222-3333-4444-555555555555',
+      nombre: 'Usuario Uno',
+      correo: 'uno@itla.edu.do',
+      rol: 'Estandar',
+      token: 'token-sesion-1',
+    })
+
+    let resolverConsultaLenta!: (response: Response) => void
+    const promesaConsultaLenta = ejecutarConsultaReservasPropias(
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: () =>
+          new Promise<Response>((resolve) => {
+            resolverConsultaLenta = resolve
+          }),
+      }
+    )
+
+    let resolverCreacionLenta!: (response: Response) => void
+    const promesaCreacionLenta = ejecutarCrearReserva(
+      {
+        espacio: 'SALA-A',
+        fecha: '2026-12-15',
+        horaInicio: '08:00:00',
+        horaFin: '09:00:00',
+      },
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: () =>
+          new Promise<Response>((resolve) => {
+            resolverCreacionLenta = resolve
+          }),
+      }
+    )
+
+    // El usuario cierra sesión e inicia sesión con otra cuenta mientras ambas peticiones siguen en vuelo
+    limpiarSesionEnMemoria()
+    await autenticarUsuarioPrueba({
+      id: '66666666-7777-8888-9999-aaaaaaaaaaaa',
+      nombre: 'Usuario Dos',
+      correo: 'dos@itla.edu.do',
+      rol: 'Estandar',
+      token: 'token-sesion-2',
+    })
+
+    resolverConsultaLenta(
+      jsonResponse(200, [
+        {
+          id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+          usuarioId: '11111111-2222-3333-4444-555555555555',
+          espacio: 'SALA-A',
+          fecha: '2026-12-15T00:00:00',
+          horaInicio: '08:00:00',
+          horaFin: '09:00:00',
+          estado: 'Solicitada',
+          creadaEn: '2026-11-30T19:00:00',
+        },
+      ])
+    )
+    resolverCreacionLenta(
+      jsonResponse(201, {
+        id: 'aaaaaaaa-bbbb-cccc-dddd-ffffffffffff',
+        usuarioId: '11111111-2222-3333-4444-555555555555',
+        espacio: 'SALA-A',
+        fecha: '2026-12-15T00:00:00',
+        horaInicio: '08:00:00',
+        horaFin: '09:00:00',
+        estado: 'Solicitada',
+        creadaEn: '2026-11-30T19:00:00Z',
+      })
+    )
+
+    assert.equal(await promesaConsultaLenta, null)
+    assert.equal(await promesaCreacionLenta, null)
+    assert.equal(
+      getSessionSnapshot().usuario?.id,
+      '66666666-7777-8888-9999-aaaaaaaaaaaa'
+    )
+
+    // En la misma sesión, una consulta antigua que termina después de una nueva se descarta
+    let opActiva = 1
+    let resolverAntigua!: (response: Response) => void
+    const promesaAntigua = ejecutarConsultaReservasPropias(
+      { sigueActivo: () => opActiva === 1 },
+      {
+        config: testConfig,
+        fetchImpl: () =>
+          new Promise<Response>((resolve) => {
+            resolverAntigua = resolve
+          }),
+      }
+    )
+
+    opActiva = 2
+    resolverAntigua(jsonResponse(200, []))
+    assert.equal(await promesaAntigua, null)
+  })
+
+  it('regresión 1: valida listado con una reserva de segundos enteros y otra con fracciones de TimeSpan', async () => {
+    await autenticarUsuarioPrueba({
+      id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      nombre: 'Laura Estándar',
+      correo: 'laura@itla.edu.do',
+      rol: 'Estandar',
+      token: 'token-laura-frac',
+    })
+
+    const mias = await consultarReservasPropias({
+      config: testConfig,
+      fetchImpl: async () =>
+        jsonResponse(200, [
+          {
+            id: '11111111-1111-1111-1111-111111111111',
+            usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+            espacio: 'LAB-ENTEROS',
+            fecha: '2026-12-20T00:00:00',
+            horaInicio: '08:00:00',
+            horaFin: '10:00:00',
+            estado: 'Solicitada',
+            creadaEn: '2026-11-30T21:00:00',
+          },
+          {
+            id: '22222222-2222-2222-2222-222222222222',
+            usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+            espacio: 'LAB-FRACCIONES',
+            fecha: '2026-12-20T00:00:00',
+            horaInicio: '10:15:30.125',
+            horaFin: '12:45:59.9876543',
+            estado: 'Confirmada',
+            creadaEn: '2026-11-30T21:05:00Z',
+          },
+        ]),
+    })
+
+    assert.equal(mias.length, 2)
+    assert.equal(mias[0]?.horaInicio, '08:00:00')
+    assert.equal(mias[0]?.horaFin, '10:00:00')
+    assert.equal(formatearHoraCalendario(mias[0]!.horaInicio), '08:00')
+    assert.equal(mias[1]?.horaInicio, '10:15:30.125')
+    assert.equal(mias[1]?.horaFin, '12:45:59.9876543')
+    assert.equal(
+      formatearHoraCalendario(mias[1]!.horaFin),
+      '12:45:59.9876543'
+    )
+  })
+
+  it('regresión 2: normaliza y envía horarios con fracción sin pérdida de precisión ni truncamiento', async () => {
+    assert.equal(normalizarHoraTimeSpan('09:30'), '09:30:00')
+    assert.equal(normalizarHoraTimeSpan('09:30:15'), '09:30:15')
+    assert.equal(normalizarHoraTimeSpan('09:30:15.5'), '09:30:15.5')
+    assert.equal(
+      normalizarHoraTimeSpan('09:30:15.1234567'),
+      '09:30:15.1234567'
+    )
+    assert.equal(
+      normalizarHoraTimeSpan('09:30:00.0000001'),
+      '09:30:00.0000001'
+    )
+    assert.equal(
+      parsearTicksHoraReserva('00:00:01.0000001'),
+      10_000_001
+    )
+    assert.equal(
+      parsearSegundosHoraReserva('00:00:01.5'),
+      1.5
+    )
+
+    const validacion = validarFormularioCrearReserva({
+      espacio: 'Laboratorio Precisión',
+      fecha: '2026-12-21',
+      horaInicio: '09:30:15.1234567',
+      horaFin: '11:00:00.7654321',
+    })
+    assert.equal(validacion.valido, true)
+    assert.deepEqual(validacion.payload, {
+      espacio: 'Laboratorio Precisión',
+      fecha: '2026-12-21',
+      horaInicio: '09:30:15.1234567',
+      horaFin: '11:00:00.7654321',
+    })
+
+    await autenticarUsuarioPrueba({
+      id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      nombre: 'Laura Estándar',
+      correo: 'laura@itla.edu.do',
+      rol: 'Estandar',
+      token: 'token-laura-prec',
+    })
+
+    let bodyEnviado = ''
+    const creada = await crearReserva(validacion.payload!, {
+      config: testConfig,
+      fetchImpl: async (_input, init) => {
+        bodyEnviado = String(init?.body ?? '')
+        return jsonResponse(201, {
+          id: '33333333-3333-3333-3333-333333333333',
+          usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+          espacio: 'LABORATORIO PRECISIÓN',
+          fecha: '2026-12-21T00:00:00',
+          horaInicio: '09:30:15.1234567',
+          horaFin: '11:00:00.7654321',
+          estado: 'Solicitada',
+          creadaEn: '2026-11-30T21:10:00Z',
+        })
+      },
+    })
+
+    assert.deepEqual(JSON.parse(bodyEnviado), {
+      espacio: 'Laboratorio Precisión',
+      fecha: '2026-12-21',
+      horaInicio: '09:30:15.1234567',
+      horaFin: '11:00:00.7654321',
+    })
+    assert.equal(creada.reserva.horaInicio, '09:30:15.1234567')
+    assert.equal(creada.reserva.horaFin, '11:00:00.7654321')
+  })
+
+  it('regresión 3: acepta inicio y fin dentro del mismo segundo cuando la fracción de fin es mayor', () => {
+    const formMismoSegundo = validarFormularioCrearReserva({
+      espacio: 'Aula Micro',
+      fecha: '2026-12-22',
+      horaInicio: '09:00:00.1234567',
+      horaFin: '09:00:00.1234568',
+    })
+    assert.equal(formMismoSegundo.valido, true)
+    assert.equal(formMismoSegundo.payload?.horaInicio, '09:00:00.1234567')
+    assert.equal(formMismoSegundo.payload?.horaFin, '09:00:00.1234568')
+
+    const itemMismoSegundo = validarReservaItem({
+      id: '44444444-4444-4444-4444-444444444444',
+      usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      espacio: 'AULA MICRO',
+      fecha: '2026-12-22T00:00:00',
+      horaInicio: '09:00:00.0000001',
+      horaFin: '09:00:00.0000002',
+      estado: 'Solicitada',
+      creadaEn: '2026-11-30T21:15:00Z',
+    })
+    assert.equal(itemMismoSegundo.horaInicio, '09:00:00.0000001')
+    assert.equal(itemMismoSegundo.horaFin, '09:00:00.0000002')
+  })
+
+  it('regresión 4: rechaza horarios iguales o invertidos (incluyendo fracciones en el mismo segundo) y formatos inválidos', () => {
+    // Mismo segundo y misma fracción (equivalentes en ticks: .5 == .5000000)
+    const igualFraccion = validarFormularioCrearReserva({
+      espacio: 'Sala X',
+      fecha: '2026-12-22',
+      horaInicio: '09:00:00.5',
+      horaFin: '09:00:00.5000000',
+    })
+    assert.equal(igualFraccion.valido, false)
+    assert.ok(igualFraccion.erroresCampos.horaFin)
+
+    // Mismo segundo pero fracción de inicio mayor que fracción de fin
+    const invertidoFraccion = validarFormularioCrearReserva({
+      espacio: 'Sala X',
+      fecha: '2026-12-22',
+      horaInicio: '09:00:00.5000001',
+      horaFin: '09:00:00.5000000',
+    })
+    assert.equal(invertidoFraccion.valido, false)
+    assert.ok(invertidoFraccion.erroresCampos.horaFin)
+
+    const baseItem = {
+      id: '55555555-5555-5555-5555-555555555555',
+      usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      espacio: 'SALA X',
+      fecha: '2026-12-22T00:00:00',
+      estado: 'Solicitada',
+      creadaEn: '2026-11-30T21:20:00Z',
+    }
+
+    assert.throws(() =>
+      validarReservaItem({
+        ...baseItem,
+        horaInicio: '09:00:00.2500000',
+        horaFin: '09:00:00.25',
+      })
+    )
+    assert.throws(() =>
+      validarReservaItem({
+        ...baseItem,
+        horaInicio: '09:00:00.3',
+        horaFin: '09:00:00.2999999',
+      })
+    )
+
+    // Formatos inválidos: más de 7 dígitos de fracción, fracción sobre HH:mm sin segundos, >= 24:00:00, minutos/segundos >= 60
+    for (const invalida of [
+      '09:00:00.12345678',
+      '09:00.5',
+      '24:00:00',
+      '23:60:00',
+      '12:00:60',
+      '-01:00:00',
+      '9:00:00',
+      '09:00:00.',
+    ]) {
+      assert.equal(
+        normalizarHoraTimeSpan(invalida),
+        null,
+        `Se esperaba null para "${invalida}"`
+      )
+      assert.throws(() =>
+        validarReservaItem({
+          ...baseItem,
+          horaInicio: invalida,
+          horaFin: '23:59:59',
+        })
+      )
+    }
+  })
+})
