@@ -1,8 +1,11 @@
-import { useRef, useState, type FormEvent, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { navigateTo } from '../../../app/router.ts'
-import { activarCuentaConToken, reenviarEnlaceActivacion } from '../sessionStore.ts'
 import {
-  clasificarErrorActivacion,
+  ejecutarCanjeTokenActivacion,
+  reenviarEnlaceActivacion,
+  type EstadoResultadoCanjeToken,
+} from '../sessionStore.ts'
+import {
   clasificarErrorReenvioActivacion,
   extraerTokenActivacionDeQuery,
   type ErrorActivacionClasificado,
@@ -37,12 +40,50 @@ function esEnlaceNormal(event: MouseEvent<HTMLAnchorElement>): boolean {
 export function ActivationView({ search = '' }: ActivationViewProps) {
   const tokenEnUrl = extraerTokenActivacionDeQuery(search)
 
-  const [canjeando, setCanjeando] = useState(false)
-  const [mensajeActivacionExitosa, setMensajeActivacionExitosa] = useState<string | null>(
-    null
-  )
-  const [errorCanje, setErrorCanje] = useState<ErrorActivacionClasificado | null>(null)
-  const canjeandoRef = useRef(false)
+  // Estado del canje asociado al token que lo originó. Si más tarde aparece un token
+  // nuevo distinto en la URL, el resultado del token anterior no se presenta como propio.
+  const [tokenEnCurso, setTokenEnCurso] = useState<string | null>(null)
+  const [resultadoCanje, setResultadoCanje] =
+    useState<EstadoResultadoCanjeToken | null>(null)
+
+  const montadoRef = useRef(true)
+  const tokenActualRef = useRef<string | null>(tokenEnUrl)
+  const tokenEnCursoRef = useRef<string | null>(null)
+  const operacionCanjeIdRef = useRef(0)
+
+  useEffect(() => {
+    montadoRef.current = true
+    return () => {
+      montadoRef.current = false
+      operacionCanjeIdRef.current += 1
+      tokenEnCursoRef.current = null
+    }
+  }, [])
+
+  // Sincroniza el token actual en ref; si cambia a otro token distinto mientras había
+  // un canje pendiente para el anterior, invalida la espera de ese canje obsoleto.
+  useEffect(() => {
+    tokenActualRef.current = tokenEnUrl
+    if (
+      tokenEnUrl !== null &&
+      tokenEnCursoRef.current !== null &&
+      tokenEnCursoRef.current !== tokenEnUrl
+    ) {
+      operacionCanjeIdRef.current += 1
+      tokenEnCursoRef.current = null
+      setTokenEnCurso(null)
+    }
+  }, [tokenEnUrl])
+
+  const resultadoVigente =
+    resultadoCanje &&
+    (tokenEnUrl === null || tokenEnUrl === resultadoCanje.tokenCanjeado)
+      ? resultadoCanje
+      : null
+
+  const mensajeActivacionExitosa = resultadoVigente?.mensajeExito ?? null
+  const errorCanje = resultadoVigente?.errorCanje ?? null
+  const canjeando = tokenEnUrl !== null && tokenEnCurso === tokenEnUrl
 
   const [correoReenvio, setCorreoReenvio] = useState('')
   const [reenviando, setReenviando] = useState(false)
@@ -57,30 +98,38 @@ export function ActivationView({ search = '' }: ActivationViewProps) {
   const errorCorreo = errorCorreoLocal ?? errorCorreoServidor
 
   async function handleConfirmarActivacion() {
-    if (!tokenEnUrl || canjeandoRef.current) {
+    if (!tokenEnUrl || tokenEnCursoRef.current === tokenEnUrl) {
       return
     }
 
-    canjeandoRef.current = true
-    setCanjeando(true)
-    setErrorCanje(null)
+    const tokenSolicitado = tokenEnUrl
+    operacionCanjeIdRef.current += 1
+    const opId = operacionCanjeIdRef.current
+    tokenEnCursoRef.current = tokenSolicitado
+    setTokenEnCurso(tokenSolicitado)
+    setResultadoCanje(null)
 
-    try {
-      const resultado = await activarCuentaConToken(tokenEnUrl)
-      setMensajeActivacionExitosa(resultado.mensaje)
-      // Retira el parámetro ?token de la barra de direcciones al completar el canje.
-      navigateTo('/activar', { replace: true, search: '' })
-    } catch (error) {
-      const clasificado = clasificarErrorActivacion(error)
-      setErrorCanje(clasificado)
-      if (clasificado.categoria === 'token_invalido_o_vencido') {
-        // Retira el token inválido/vencido/usado de la URL para evitar reintentos inútiles.
+    const resultado = await ejecutarCanjeTokenActivacion(tokenSolicitado, {
+      sigueActivoParaToken: (token) =>
+        montadoRef.current &&
+        operacionCanjeIdRef.current === opId &&
+        tokenActualRef.current === token,
+      retirarTokenDeUrl: () => {
         navigateTo('/activar', { replace: true, search: '' })
-      }
-    } finally {
-      canjeandoRef.current = false
-      setCanjeando(false)
+      },
+    })
+
+    if (
+      !montadoRef.current ||
+      operacionCanjeIdRef.current !== opId ||
+      resultado === null
+    ) {
+      return
     }
+
+    tokenEnCursoRef.current = null
+    setTokenEnCurso(null)
+    setResultadoCanje(resultado)
   }
 
   async function handleReenviar(event: FormEvent<HTMLFormElement>) {
@@ -106,12 +155,20 @@ export function ActivationView({ search = '' }: ActivationViewProps) {
 
     try {
       const resultado = await reenviarEnlaceActivacion({ correo: correoReenvio })
+      if (!montadoRef.current) {
+        return
+      }
       setMensajeReenvioExitoso(resultado.mensaje)
     } catch (error) {
+      if (!montadoRef.current) {
+        return
+      }
       setErrorReenvio(clasificarErrorReenvioActivacion(error))
     } finally {
       reenviandoRef.current = false
-      setReenviando(false)
+      if (montadoRef.current) {
+        setReenviando(false)
+      }
     }
   }
 

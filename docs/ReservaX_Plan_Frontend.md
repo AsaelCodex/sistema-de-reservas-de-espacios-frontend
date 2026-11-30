@@ -67,7 +67,7 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 **Aceptación:** registro → correo de prueba → enlace → activación → login funciona en navegador; token vencido, inválido o reutilizado y reenvío tienen mensajes controlados. No usar tokens de producción como datos de prueba.
 
 **Verificaciones ejecutadas:**
-- `npm test` (30 pruebas aprobadas en 4 suites), `npm run lint` (0 errores) y `npm run build` (`tsc -b && vite build` exitoso).
+- `npm test` (33 pruebas aprobadas en 4 suites, incluyendo regresiones de respuestas tardías de activación), `npm run lint` (0 errores) y `npm run build` (`tsc -b && vite build` exitoso).
 - Verificación en navegador (Chrome) contra la API .NET en Docker (`http://localhost:5137` con `App__PublicBaseUrl=http://localhost:5173` a través del proxy de Vite en `http://localhost:5173`):
   1. Registro válido (`POST /api/usuarios`, `201`, `auth: false`): crea cuenta inactiva, informa activación pendiente y no inicia sesión automáticamente.
   2. Correo duplicado (`409`): muestra error controlado conservando los valores del formulario.

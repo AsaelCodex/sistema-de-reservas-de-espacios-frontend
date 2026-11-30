@@ -8,9 +8,11 @@ import {
 } from '../../shared/api/httpClient.ts'
 import type { ApiConfig } from '../../shared/config/env.ts'
 import {
+  clasificarErrorActivacion,
   extraerMensajeRespuestaPublica,
   validarCredencialSesion,
   validarUsuarioAutenticado,
+  type ErrorActivacionClasificado,
   type EstadoSesion,
   type IniciarSesionRequest,
   type ReenviarActivacionRequest,
@@ -324,6 +326,58 @@ export async function activarCuentaConToken(
       respuestaRaw,
       'Tu cuenta ha sido activada correctamente. Ya puedes iniciar sesión.'
     ),
+  }
+}
+
+export interface EstadoResultadoCanjeToken {
+  readonly tokenCanjeado: string
+  readonly mensajeExito: string | null
+  readonly errorCanje: ErrorActivacionClasificado | null
+}
+
+/**
+ * Ejecuta el canje explícito de un token de activación con protección frente a
+ * respuestas tardías (cambio de pantalla o cambio a otro token mientras la
+ * petición seguía en vuelo):
+ * - Si al terminar la petición el usuario ya no permanece en `/activar` o el token
+ *   activo en pantalla cambió a otro distinto, ignora la respuesta tardía: no
+ *   navega, no limpia la URL actual ni pisa el estado de la vista nueva.
+ * - Si el contexto sigue vigente para ese mismo token, devuelve el resultado y
+ *   retira `?token` de la URL con `replace: true` cuando el canje tuvo éxito o
+ *   cuando el servidor rechazó el token por inválido/vencido/usado.
+ */
+export async function ejecutarCanjeTokenActivacion(
+  tokenSolicitado: string,
+  contexto: {
+    readonly sigueActivoParaToken: (token: string) => boolean
+    readonly retirarTokenDeUrl: () => void
+  },
+  options: SessionOperationOptions = {}
+): Promise<EstadoResultadoCanjeToken | null> {
+  try {
+    const resultado = await activarCuentaConToken(tokenSolicitado, options)
+    if (!contexto.sigueActivoParaToken(tokenSolicitado)) {
+      return null
+    }
+    contexto.retirarTokenDeUrl()
+    return {
+      tokenCanjeado: tokenSolicitado,
+      mensajeExito: resultado.mensaje,
+      errorCanje: null,
+    }
+  } catch (error) {
+    if (!contexto.sigueActivoParaToken(tokenSolicitado)) {
+      return null
+    }
+    const clasificado = clasificarErrorActivacion(error)
+    if (clasificado.categoria === 'token_invalido_o_vencido') {
+      contexto.retirarTokenDeUrl()
+    }
+    return {
+      tokenCanjeado: tokenSolicitado,
+      mensajeExito: null,
+      errorCanje: clasificado,
+    }
   }
 }
 

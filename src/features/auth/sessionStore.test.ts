@@ -9,12 +9,14 @@ import { AuthProvider } from './AuthProvider.ts'
 import {
   activarCuentaConToken,
   cerrarSesion,
+  ejecutarCanjeTokenActivacion,
   establecerSesion,
   getSessionSnapshot,
   iniciarSesion,
   limpiarSesionEnMemoria,
   reenviarEnlaceActivacion,
   registrarUsuario,
+  type EstadoResultadoCanjeToken,
 } from './sessionStore.ts'
 import {
   clasificarErrorActivacion,
@@ -1038,5 +1040,145 @@ describe('Gestión de sesión en memoria y AuthProvider', () => {
       extraerTokenActivacionDeQuery('?token=tok_123_abc&otro=1'),
       'tok_123_abc'
     )
+  })
+
+  it('regresión 1: canje pendiente -> navegar a /login -> respuesta exitosa tardía no navega ni limpia la URL actual', async () => {
+    let rutaActual = '/activar'
+    let searchActual = '?token=tok_lento_1'
+    let montadoEnActivar = true
+
+    let resolverCanje!: (res: Response) => void
+    const promesaCanje = new Promise<Response>((resolve) => {
+      resolverCanje = resolve
+    })
+
+    const canjeEnVuelo = ejecutarCanjeTokenActivacion(
+      'tok_lento_1',
+      {
+        sigueActivoParaToken: (token) =>
+          montadoEnActivar &&
+          rutaActual === '/activar' &&
+          extraerTokenActivacionDeQuery(searchActual) === token,
+        retirarTokenDeUrl: () => {
+          rutaActual = '/activar'
+          searchActual = ''
+        },
+      },
+      {
+        fetchImpl: async () => promesaCanje,
+      }
+    )
+
+    // El usuario abandona /activar y navega a /login mientras el canje sigue pendiente
+    montadoEnActivar = false
+    rutaActual = '/login'
+    searchActual = ''
+
+    // Llega la respuesta exitosa tardía
+    resolverCanje(
+      new Response(JSON.stringify({ mensaje: 'Cuenta activada exitosamente.' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    )
+
+    const resultado = await canjeEnVuelo
+    assert.equal(resultado, null)
+    assert.equal(rutaActual, '/login')
+    assert.equal(searchActual, '')
+  })
+
+  it('regresión 2: canje pendiente -> cambiar a otro token -> respuesta antigua no borra el nuevo token ni se muestra como propia', async () => {
+    const rutaActual = '/activar'
+    let searchActual = '?token=tok_antiguo_A'
+    const montadoEnActivar = true
+    let resultadoVisible: EstadoResultadoCanjeToken | null = null
+
+    let resolverCanjeAntiguo!: (res: Response) => void
+    const promesaCanjeAntiguo = new Promise<Response>((resolve) => {
+      resolverCanjeAntiguo = resolve
+    })
+
+    const canjeAntiguo = ejecutarCanjeTokenActivacion(
+      'tok_antiguo_A',
+      {
+        sigueActivoParaToken: (token) =>
+          montadoEnActivar &&
+          rutaActual === '/activar' &&
+          extraerTokenActivacionDeQuery(searchActual) === token,
+        retirarTokenDeUrl: () => {
+          searchActual = ''
+        },
+      },
+      {
+        fetchImpl: async () => promesaCanjeAntiguo,
+      }
+    )
+
+    // Mientras tok_antiguo_A sigue pendiente, cambia el token de la pantalla a tok_nuevo_B
+    searchActual = '?token=tok_nuevo_B'
+
+    // La respuesta antigua termina (exitosa o con error 400)
+    resolverCanjeAntiguo(
+      new Response(JSON.stringify({ mensaje: 'El enlace de activación no es válido.' }), {
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+      })
+    )
+
+    const resAntiguo = await canjeAntiguo
+    if (resAntiguo !== null) {
+      resultadoVisible = resAntiguo
+    }
+
+    // No borró ?token=tok_nuevo_B ni mostró el resultado antiguo como propio
+    assert.equal(resAntiguo, null)
+    assert.equal(rutaActual, '/activar')
+    assert.equal(searchActual, '?token=tok_nuevo_B')
+    assert.equal(resultadoVisible, null)
+  })
+
+  it('regresión 3: canje normal -> retira ?token de la URL y conserva la confirmación de éxito visible', async () => {
+    let rutaActual = '/activar'
+    let searchActual = '?token=tok_valido_normal'
+    const montadoEnActivar = true
+
+    const resultado = await ejecutarCanjeTokenActivacion(
+      'tok_valido_normal',
+      {
+        sigueActivoParaToken: (token) =>
+          montadoEnActivar &&
+          rutaActual === '/activar' &&
+          extraerTokenActivacionDeQuery(searchActual) === token,
+        retirarTokenDeUrl: () => {
+          rutaActual = '/activar'
+          searchActual = ''
+        },
+      },
+      {
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ mensaje: 'Cuenta activada exitosamente.' }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+      }
+    )
+
+    assert.notEqual(resultado, null)
+    assert.equal(rutaActual, '/activar')
+    assert.equal(searchActual, '')
+
+    // Al quedar searchActual === '' (tokenEnUrl === null), ActivationView conserva visible
+    // el resultado del token recién canjeado sin desmontarse.
+    const tokenEnUrlPostCanje = extraerTokenActivacionDeQuery(searchActual)
+    const resultadoVigente =
+      resultado &&
+      (tokenEnUrlPostCanje === null || tokenEnUrlPostCanje === resultado.tokenCanjeado)
+        ? resultado
+        : null
+
+    assert.equal(tokenEnUrlPostCanje, null)
+    assert.equal(resultadoVigente?.mensajeExito, 'Cuenta activada exitosamente.')
+    assert.equal(resultadoVigente?.errorCanje, null)
   })
 })
