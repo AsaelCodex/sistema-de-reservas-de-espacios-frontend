@@ -86,6 +86,62 @@ export interface ResultadoOperacionReserva {
   readonly reserva: ReservaItem
 }
 
+/**
+ * Ubicación del recinto utilizada por el backend al evaluar el pronóstico
+ * (`ReservasController.ProyectarEvaluacion`, `UbicacionClima.cs`).
+ */
+export interface UbicacionEvaluacionClimatica {
+  readonly nombre: string
+  readonly latitud: number
+  readonly longitud: number
+}
+
+/**
+ * Probabilidad de lluvia para una hora completa que intersecta el intervalo
+ * `[horaInicio, horaFin)` de la reserva (`HoraEvaluadaClimatica`).
+ */
+export interface HoraEvaluadaClimatica {
+  readonly hora: string
+  readonly probabilidadLluvia: number
+}
+
+/**
+ * Proyección comprobada de `GET /api/reservas/{id}/evaluacion-climatica`
+ * (`ReservasController.ProyectarEvaluacion`).
+ */
+export interface EvaluacionClimaticaReserva {
+  readonly reservaId: string
+  readonly fecha: string
+  readonly horaInicio: string
+  readonly horaFin: string
+  readonly zonaHoraria: string
+  readonly ubicacion: UbicacionEvaluacionClimatica
+  readonly probabilidadMaximaLluvia: number
+  readonly umbralProbabilidadLluvia: number
+  readonly advertenciaLluvia: boolean
+  readonly horasEvaluadas: readonly HoraEvaluadaClimatica[]
+  readonly orientacion: string
+  readonly mensaje: string
+}
+
+export type CategoriaErrorEvaluacionClimatica =
+  | 'no_evaluable'
+  | 'proveedor_no_disponible'
+  | 'acceso_denegado'
+  | 'reserva_no_encontrada'
+  | 'validacion'
+  | 'sesion_expirada'
+  | 'conexion'
+  | 'servidor'
+
+export interface ErrorEvaluacionClimaticaClasificado {
+  readonly categoria: CategoriaErrorEvaluacionClimatica
+  readonly codigoHttp: number | null
+  readonly titulo: string
+  readonly mensaje: string
+  readonly requiereActualizarListado: boolean
+}
+
 export type CategoriaErrorReservas =
   | 'permiso_requerido'
   | 'conflicto_horario'
@@ -488,6 +544,334 @@ export function validarListaReservas(data: unknown): readonly ReservaItem[] {
   }
 
   return data.map((item) => validarReservaItem(item))
+}
+
+const HORA_COMPLETA_TICKS = 3600 * TICKS_POR_SEGUNDO
+
+function extraerFechaCalendarioEvaluacion(valor: unknown): string {
+  if (typeof valor !== 'string') {
+    return ''
+  }
+  const trimmed = valor.trim()
+  if (FECHA_CALENDARIO_REGEX.test(trimmed)) {
+    return trimmed
+  }
+  const matchDateTime = FECHA_RESPUESTA_REGEX.exec(trimmed)
+  return matchDateTime?.[1] ?? ''
+}
+
+export function validarHoraEvaluadaClimatica(
+  data: unknown
+): HoraEvaluadaClimatica {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('El elemento de hora evaluada no es un objeto válido.')
+  }
+
+  const record = data as Record<string, unknown>
+  const horaRaw = typeof record.hora === 'string' ? record.hora : ''
+  if (!HORA_RESPUESTA_REGEX.test(horaRaw)) {
+    throw new Error(
+      'La hora evaluada no tiene el formato TimeSpan hh:mm:ss(.fffffff) esperado.'
+    )
+  }
+
+  const hora = normalizarHoraTimeSpan(horaRaw)
+  const ticks = parsearTicksHoraReserva(horaRaw)
+  if (!hora || ticks === null || ticks % HORA_COMPLETA_TICKS !== 0) {
+    throw new Error('La hora evaluada debe ser una hora completa válida.')
+  }
+
+  const probabilidad = record.probabilidadLluvia
+  if (
+    typeof probabilidad !== 'number' ||
+    !Number.isInteger(probabilidad) ||
+    probabilidad < 0 ||
+    probabilidad > 100
+  ) {
+    throw new Error(
+      'La probabilidad de lluvia por hora debe ser un entero entre 0 y 100.'
+    )
+  }
+
+  return {
+    hora,
+    probabilidadLluvia: probabilidad,
+  }
+}
+
+/**
+ * Valida en tiempo de ejecución la proyección devuelta por
+ * `GET /api/reservas/{id}/evaluacion-climatica` (`ReservasController.ProyectarEvaluacion`).
+ */
+export function validarEvaluacionClimaticaReserva(
+  data: unknown
+): EvaluacionClimaticaReserva {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error(
+      'La respuesta de evaluación climática no es un objeto válido.'
+    )
+  }
+
+  const record = data as Record<string, unknown>
+
+  if (!esIdentificadorUsuarioValido(record.reservaId)) {
+    throw new Error(
+      'La evaluación climática no contiene un identificador reservaId válido.'
+    )
+  }
+
+  const fecha = extraerFechaCalendarioEvaluacion(record.fecha)
+  if (!esFechaCalendarioValida(fecha)) {
+    throw new Error(
+      'La evaluación climática no contiene una fecha de calendario válida.'
+    )
+  }
+
+  const horaInicioRaw =
+    typeof record.horaInicio === 'string' ? record.horaInicio : ''
+  const horaFinRaw = typeof record.horaFin === 'string' ? record.horaFin : ''
+  if (
+    !HORA_RESPUESTA_REGEX.test(horaInicioRaw) ||
+    !HORA_RESPUESTA_REGEX.test(horaFinRaw)
+  ) {
+    throw new Error(
+      'La evaluación climática no contiene horas con el formato TimeSpan esperado.'
+    )
+  }
+
+  const horaInicio = normalizarHoraTimeSpan(horaInicioRaw)
+  const horaFin = normalizarHoraTimeSpan(horaFinRaw)
+  const ticksInicio = parsearTicksHoraReserva(horaInicioRaw)
+  const ticksFin = parsearTicksHoraReserva(horaFinRaw)
+  if (
+    !horaInicio ||
+    !horaFin ||
+    ticksInicio === null ||
+    ticksFin === null ||
+    ticksInicio >= ticksFin
+  ) {
+    throw new Error(
+      'La evaluación climática no contiene un intervalo horario válido.'
+    )
+  }
+
+  const zonaHoraria =
+    typeof record.zonaHoraria === 'string' ? record.zonaHoraria.trim() : ''
+  if (!zonaHoraria) {
+    throw new Error(
+      'La evaluación climática no contiene una zonaHoraria válida.'
+    )
+  }
+
+  if (
+    !record.ubicacion ||
+    typeof record.ubicacion !== 'object' ||
+    Array.isArray(record.ubicacion)
+  ) {
+    throw new Error(
+      'La evaluación climática no contiene un objeto ubicacion válido.'
+    )
+  }
+
+  const ubicacionRecord = record.ubicacion as Record<string, unknown>
+  const nombreUbicacion =
+    typeof ubicacionRecord.nombre === 'string'
+      ? ubicacionRecord.nombre.trim()
+      : ''
+  const latitud = ubicacionRecord.latitud
+  const longitud = ubicacionRecord.longitud
+
+  if (
+    !nombreUbicacion ||
+    typeof latitud !== 'number' ||
+    !Number.isFinite(latitud) ||
+    latitud < -90 ||
+    latitud > 90 ||
+    typeof longitud !== 'number' ||
+    !Number.isFinite(longitud) ||
+    longitud < -180 ||
+    longitud > 180
+  ) {
+    throw new Error(
+      'La evaluación climática no contiene datos de ubicación válidos.'
+    )
+  }
+
+  const probabilidadMaxima = record.probabilidadMaximaLluvia
+  if (
+    typeof probabilidadMaxima !== 'number' ||
+    !Number.isInteger(probabilidadMaxima) ||
+    probabilidadMaxima < 0 ||
+    probabilidadMaxima > 100
+  ) {
+    throw new Error(
+      'La evaluación climática no contiene una probabilidadMaximaLluvia entera entre 0 y 100.'
+    )
+  }
+
+  const umbral = record.umbralProbabilidadLluvia
+  if (
+    typeof umbral !== 'number' ||
+    !Number.isInteger(umbral) ||
+    umbral < 0 ||
+    umbral > 100
+  ) {
+    throw new Error(
+      'La evaluación climática no contiene un umbralProbabilidadLluvia entero entre 0 y 100.'
+    )
+  }
+
+  if (typeof record.advertenciaLluvia !== 'boolean') {
+    throw new Error(
+      'La evaluación climática no contiene un indicador booleano advertenciaLluvia.'
+    )
+  }
+
+  if (
+    !Array.isArray(record.horasEvaluadas) ||
+    record.horasEvaluadas.length === 0
+  ) {
+    throw new Error(
+      'La evaluación climática debe contener al menos una hora evaluada.'
+    )
+  }
+
+  const horasEvaluadas = record.horasEvaluadas.map((item) =>
+    validarHoraEvaluadaClimatica(item)
+  )
+
+  const orientacion =
+    typeof record.orientacion === 'string' ? record.orientacion.trim() : ''
+  if (!orientacion) {
+    throw new Error(
+      'La evaluación climática no contiene el texto de orientación esperado.'
+    )
+  }
+
+  const mensaje =
+    typeof record.mensaje === 'string' ? record.mensaje.trim() : ''
+  if (!mensaje) {
+    throw new Error(
+      'La evaluación climática no contiene el mensaje público de evaluación.'
+    )
+  }
+
+  return {
+    reservaId: record.reservaId.trim(),
+    fecha,
+    horaInicio,
+    horaFin,
+    zonaHoraria,
+    ubicacion: {
+      nombre: nombreUbicacion,
+      latitud,
+      longitud,
+    },
+    probabilidadMaximaLluvia: probabilidadMaxima,
+    umbralProbabilidadLluvia: umbral,
+    advertenciaLluvia: record.advertenciaLluvia,
+    horasEvaluadas,
+    orientacion,
+    mensaje,
+  }
+}
+
+export function clasificarErrorEvaluacionClimatica(
+  error: unknown
+): ErrorEvaluacionClimaticaClasificado {
+  if (error instanceof ApiError) {
+    if (error.kind === 'unauthorized') {
+      return {
+        categoria: 'sesion_expirada',
+        codigoHttp: error.status,
+        titulo: 'Sesión expirada',
+        mensaje: error.message,
+        requiereActualizarListado: false,
+      }
+    }
+
+    if (error.kind === 'forbidden') {
+      return {
+        categoria: 'acceso_denegado',
+        codigoHttp: error.status,
+        titulo: 'Sin autorización para consultar esta evaluación climática',
+        mensaje: error.message,
+        requiereActualizarListado: false,
+      }
+    }
+
+    if (error.kind === 'not_found') {
+      return {
+        categoria: 'reserva_no_encontrada',
+        codigoHttp: error.status,
+        titulo: 'Reserva no encontrada',
+        mensaje: error.message,
+        requiereActualizarListado: true,
+      }
+    }
+
+    if (error.status === 422) {
+      return {
+        categoria: 'no_evaluable',
+        codigoHttp: 422,
+        titulo: 'Fecha u horario no evaluable para pronóstico',
+        mensaje: error.message,
+        requiereActualizarListado: false,
+      }
+    }
+
+    if (error.kind === 'validation' || error.status === 400) {
+      return {
+        categoria: 'validacion',
+        codigoHttp: error.status ?? 400,
+        titulo: 'Datos de reserva inválidos para evaluación climática',
+        mensaje: error.message,
+        requiereActualizarListado: false,
+      }
+    }
+
+    if (
+      error.kind === 'service_unavailable' ||
+      error.status === 502 ||
+      error.status === 503 ||
+      error.status === 504
+    ) {
+      return {
+        categoria: 'proveedor_no_disponible',
+        codigoHttp: error.status,
+        titulo: 'Evaluación climática temporalmente no disponible',
+        mensaje: error.message,
+        requiereActualizarListado: false,
+      }
+    }
+
+    if (error.kind === 'network') {
+      return {
+        categoria: 'conexion',
+        codigoHttp: error.status,
+        titulo: 'Error de conexión al consultar la evaluación climática',
+        mensaje: error.message,
+        requiereActualizarListado: false,
+      }
+    }
+
+    return {
+      categoria: 'servidor',
+      codigoHttp: error.status,
+      titulo: 'No se pudo obtener la evaluación climática',
+      mensaje: error.message,
+      requiereActualizarListado: false,
+    }
+  }
+
+  return {
+    categoria: 'servidor',
+    codigoHttp: null,
+    titulo: 'No se pudo obtener la evaluación climática',
+    mensaje:
+      'La respuesta del servidor no tiene el formato esperado para la evaluación climática.',
+    requiereActualizarListado: false,
+  }
 }
 
 export function clasificarErrorConsultaReservas(

@@ -10,6 +10,7 @@ import {
 import {
   cancelarReserva,
   confirmarReserva,
+  consultarEvaluacionClimaticaReserva,
   consultarReservasGestion,
   consultarReservasPropias,
   crearReserva,
@@ -17,6 +18,7 @@ import {
   ejecutarConsultaReservasGestion,
   ejecutarConsultaReservasPropias,
   ejecutarCrearReserva,
+  ejecutarEvaluacionClimaticaReserva,
   ejecutarTransicionReservaAdmin,
   finalizarReserva,
   rechazarReserva,
@@ -24,6 +26,7 @@ import {
 import {
   clasificarErrorCancelarReserva,
   clasificarErrorCrearReserva,
+  clasificarErrorEvaluacionClimatica,
   clasificarErrorTransicionReservaAdmin,
   esEstadoReservaTerminal,
   ESTADOS_RESERVA_CANCELABLES,
@@ -37,7 +40,9 @@ import {
   parsearSegundosHoraReserva,
   parsearTicksHoraReserva,
   puedeCancelarReservaPropia,
+  validarEvaluacionClimaticaReserva,
   validarFormularioCrearReserva,
+  validarHoraEvaluadaClimatica,
   validarListaReservas,
   validarReservaItem,
 } from './types/reservas.ts'
@@ -1217,5 +1222,377 @@ describe('reservasService y contratos de reservas propias (Bloque 06)', () => {
     opActiva = 11
     resolverAntigua(jsonResponse(200, [reservaRespuesta]))
     assert.equal(await promesaAntigua, null)
+  })
+
+  it('valida el contrato de GET /api/reservas/{id}/evaluacion-climatica con y sin advertencia de lluvia, conservando precisión TimeSpan y calendario (Bloque 08)', async () => {
+    await autenticarUsuarioPrueba({
+      id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      nombre: 'Laura Estándar',
+      correo: 'laura@itla.edu.do',
+      rol: 'Estandar',
+      token: 'token-laura-clima',
+    })
+
+    const reservaId = '11111111-2222-3333-4444-555555555555'
+    const respuestaAdvertencia = {
+      reservaId,
+      fecha: '2026-12-01',
+      horaInicio: '10:15:00.1234567',
+      horaFin: '12:45:00.7654321',
+      zonaHoraria: 'America/Santo_Domingo',
+      ubicacion: {
+        nombre: 'ITLA, La Caleta, Santo Domingo Este',
+        latitud: 18.4512,
+        longitud: -69.6626,
+      },
+      probabilidadMaximaLluvia: 61,
+      umbralProbabilidadLluvia: 60,
+      advertenciaLluvia: true,
+      horasEvaluadas: [
+        { hora: '10:00:00', probabilidadLluvia: 35 },
+        { hora: '11:00:00', probabilidadLluvia: 61 },
+        { hora: '12:00:00', probabilidadLluvia: 40 },
+      ],
+      orientacion: 'Orientación para actividades al aire libre.',
+      mensaje:
+        'Se alcanza el umbral configurado de advertencia de lluvia: conviene considerar un espacio cubierto. Es una orientación para actividades al aire libre y no sustituye un aviso meteorológico oficial.',
+    }
+
+    let urlSolicitada = ''
+    let authHeader = ''
+    const conAdvertencia = await consultarEvaluacionClimaticaReserva(
+      reservaId,
+      {
+        config: testConfig,
+        fetchImpl: async (input, init) => {
+          urlSolicitada = String(input)
+          const headers = (init?.headers ?? {}) as Record<string, string>
+          authHeader = headers.Authorization ?? ''
+          return jsonResponse(200, respuestaAdvertencia)
+        },
+      }
+    )
+
+    assert.equal(
+      urlSolicitada,
+      `http://localhost:5000/api/reservas/${reservaId}/evaluacion-climatica`
+    )
+    assert.equal(authHeader, 'Bearer token-laura-clima')
+    assert.equal(conAdvertencia.reservaId, reservaId)
+    assert.equal(conAdvertencia.fecha, '2026-12-01')
+    assert.equal(conAdvertencia.horaInicio, '10:15:00.1234567')
+    assert.equal(conAdvertencia.horaFin, '12:45:00.7654321')
+    assert.equal(conAdvertencia.zonaHoraria, 'America/Santo_Domingo')
+    assert.deepEqual(conAdvertencia.ubicacion, {
+      nombre: 'ITLA, La Caleta, Santo Domingo Este',
+      latitud: 18.4512,
+      longitud: -69.6626,
+    })
+    assert.equal(conAdvertencia.probabilidadMaximaLluvia, 61)
+    assert.equal(conAdvertencia.umbralProbabilidadLluvia, 60)
+    assert.equal(conAdvertencia.advertenciaLluvia, true)
+    assert.equal(conAdvertencia.horasEvaluadas.length, 3)
+    assert.deepEqual(conAdvertencia.horasEvaluadas[1], {
+      hora: '11:00:00',
+      probabilidadLluvia: 61,
+    })
+    assert.equal(
+      conAdvertencia.orientacion,
+      'Orientación para actividades al aire libre.'
+    )
+
+    // Caso sin advertencia de lluvia (< umbral)
+    const sinAdvertencia = validarEvaluacionClimaticaReserva({
+      ...respuestaAdvertencia,
+      fecha: '2026-12-01T00:00:00',
+      probabilidadMaximaLluvia: 45,
+      umbralProbabilidadLluvia: 60,
+      advertenciaLluvia: false,
+      horasEvaluadas: [
+        { hora: '10:00:00', probabilidadLluvia: 20 },
+        { hora: '11:00:00', probabilidadLluvia: 45 },
+      ],
+      mensaje:
+        'No se alcanza el umbral configurado de advertencia de lluvia. Esto no garantiza ausencia de lluvia; es una orientación para actividades al aire libre.',
+    })
+    assert.equal(sinAdvertencia.fecha, '2026-12-01')
+    assert.equal(sinAdvertencia.advertenciaLluvia, false)
+    assert.equal(sinAdvertencia.probabilidadMaximaLluvia, 45)
+
+    // Rechaza respuestas con datos corruptos o reservaId distinto al solicitado
+    await assert.rejects(() =>
+      consultarEvaluacionClimaticaReserva(reservaId, {
+        config: testConfig,
+        fetchImpl: async () =>
+          jsonResponse(200, {
+            ...respuestaAdvertencia,
+            reservaId: '99999999-8888-7777-6666-555555555555',
+          }),
+      })
+    )
+    assert.throws(() =>
+      validarHoraEvaluadaClimatica({
+        hora: '10:30:00',
+        probabilidadLluvia: 50,
+      })
+    )
+    assert.throws(() =>
+      validarHoraEvaluadaClimatica({
+        hora: '10:00:00',
+        probabilidadLluvia: 101,
+      })
+    )
+    assert.throws(() =>
+      validarEvaluacionClimaticaReserva({
+        ...respuestaAdvertencia,
+        horasEvaluadas: [],
+      })
+    )
+    assert.throws(() =>
+      validarEvaluacionClimaticaReserva({
+        ...respuestaAdvertencia,
+        ubicacion: {
+          nombre: 'ITLA',
+          latitud: 95,
+          longitud: -69.6626,
+        },
+      })
+    )
+  })
+
+  it('clasifica 400, 401, 403, 404, 422 (no evaluable) y 502/503/504 (proveedor no disponible con sanitización 5xx) en evaluación climática (Bloque 08)', async () => {
+    await autenticarUsuarioPrueba({
+      id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      nombre: 'Laura Estándar',
+      correo: 'laura@itla.edu.do',
+      rol: 'Estandar',
+      token: 'token-laura-clima-err',
+    })
+
+    const reservaId = '11111111-2222-3333-4444-555555555555'
+
+    // 422: fecha pasada, horario iniciado, fuera del horizonte o cobertura incompleta
+    for (const mensaje422 of [
+      'No se puede evaluar una reserva de una fecha pasada.',
+      'No se puede evaluar una reserva cuyo horario ya inició.',
+      'La fecha de la reserva está fuera del horizonte de pronóstico disponible.',
+      'El pronóstico no cubre todas las horas del intervalo de la reserva; no se calcula con datos parciales.',
+    ]) {
+      const res422 = await ejecutarEvaluacionClimaticaReserva(
+        reservaId,
+        { sigueActivo: () => true },
+        {
+          config: testConfig,
+          fetchImpl: async () => jsonResponse(422, { mensaje: mensaje422 }),
+        }
+      )
+      assert.equal(res422?.errorEvaluacion?.categoria, 'no_evaluable')
+      assert.equal(res422?.errorEvaluacion?.codigoHttp, 422)
+      assert.equal(res422?.errorEvaluacion?.mensaje, mensaje422)
+      assert.equal(getSessionSnapshot().status, 'authenticated')
+    }
+
+    // 403: reserva ajena conserva la sesión activa
+    const res403 = await ejecutarEvaluacionClimaticaReserva(
+      reservaId,
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: async () =>
+          jsonResponse(403, {
+            mensaje:
+              'Solo el propietario de la reserva o un Administrador puede consultar su evaluación climática.',
+          }),
+      }
+    )
+    assert.equal(res403?.errorEvaluacion?.categoria, 'acceso_denegado')
+    assert.equal(res403?.errorEvaluacion?.codigoHttp, 403)
+    assert.equal(getSessionSnapshot().status, 'authenticated')
+
+    // 404: reserva inexistente marca requiereActualizarListado = true
+    const res404 = await ejecutarEvaluacionClimaticaReserva(
+      reservaId,
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: async () =>
+          jsonResponse(404, { mensaje: 'La reserva indicada no existe.' }),
+      }
+    )
+    assert.equal(res404?.errorEvaluacion?.categoria, 'reserva_no_encontrada')
+    assert.equal(res404?.errorEvaluacion?.requiereActualizarListado, true)
+
+    // 400: datos inválidos para la evaluación
+    const res400 = await ejecutarEvaluacionClimaticaReserva(
+      reservaId,
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: async () =>
+          jsonResponse(400, {
+            mensaje:
+              'La reserva no tiene una fecha u horario válidos para la evaluación.',
+          }),
+      }
+    )
+    assert.equal(res400?.errorEvaluacion?.categoria, 'validacion')
+    assert.equal(res400?.errorEvaluacion?.codigoHttp, 400)
+
+    // 502, 503 y 504: conserva sanitización global de 5xx (nunca expone el cuerpo del proveedor ni del servidor 5xx)
+    for (const status5xx of [502, 503, 504] as const) {
+      const res5xx = await ejecutarEvaluacionClimaticaReserva(
+        reservaId,
+        { sigueActivo: () => true },
+        {
+          config: testConfig,
+          fetchImpl: async () =>
+            jsonResponse(status5xx, {
+              mensaje:
+                'https://api.weatherapi.com/v1/forecast.json?key=SECRET_KEY_12345 internal error payload',
+            }),
+        }
+      )
+      assert.equal(
+        res5xx?.errorEvaluacion?.categoria,
+        'proveedor_no_disponible'
+      )
+      assert.equal(res5xx?.errorEvaluacion?.codigoHttp, status5xx)
+      assert.ok(
+        !res5xx?.errorEvaluacion?.mensaje.includes('weatherapi'),
+        'No debe exponerse el cuerpo de una respuesta 5xx'
+      )
+      assert.ok(
+        !res5xx?.errorEvaluacion?.mensaje.includes('SECRET_KEY'),
+        'No debe exponerse ninguna clave o detalle interno en 5xx'
+      )
+      assert.equal(getSessionSnapshot().status, 'authenticated')
+    }
+
+    // Fallo de red conserva sesión
+    const resRed = await ejecutarEvaluacionClimaticaReserva(
+      reservaId,
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: async () => {
+          throw new TypeError('Failed to fetch')
+        },
+      }
+    )
+    assert.equal(resRed?.errorEvaluacion?.categoria, 'conexion')
+    assert.equal(getSessionSnapshot().status, 'authenticated')
+
+    // Formato inválido de respuesta 200 se clasifica como error de servidor controlado
+    const errFormato = clasificarErrorEvaluacionClimatica(
+      new Error('Formato inesperado')
+    )
+    assert.equal(errFormato.categoria, 'servidor')
+
+    // 401 invalida únicamente la sesión autenticada
+    await ejecutarEvaluacionClimaticaReserva(
+      reservaId,
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: async () =>
+          jsonResponse(401, { mensaje: 'Sesión inválida o expirada.' }),
+      }
+    )
+    assert.equal(getSessionSnapshot().status, 'anonymous')
+  })
+
+  it('descarta respuestas obsoletas de evaluación climática cuando cambia la reserva seleccionada, se cierra el panel o cambia la sesión (Bloque 08)', async () => {
+    await autenticarUsuarioPrueba({
+      id: '11111111-2222-3333-4444-555555555555',
+      nombre: 'Usuario Uno',
+      correo: 'uno@itla.edu.do',
+      rol: 'Estandar',
+      token: 'token-clima-1',
+    })
+
+    const reservaA = 'aaaaaaaa-1111-2222-3333-444444444444'
+    const reservaB = 'bbbbbbbb-1111-2222-3333-444444444444'
+
+    let reservaSeleccionada: string | null = reservaA
+    let opClimaActiva = 1
+    let resolverReservaA!: (response: Response) => void
+
+    const promesaReservaA = ejecutarEvaluacionClimaticaReserva(
+      reservaA,
+      {
+        sigueActivo: () =>
+          reservaSeleccionada === reservaA && opClimaActiva === 1,
+      },
+      {
+        config: testConfig,
+        fetchImpl: () =>
+          new Promise<Response>((resolve) => {
+            resolverReservaA = resolve
+          }),
+      }
+    )
+
+    // El usuario selecciona otra reserva (B) antes de que termine la evaluación de A
+    reservaSeleccionada = reservaB
+    opClimaActiva = 2
+
+    const payloadValidoA = {
+      reservaId: reservaA,
+      fecha: '2026-12-01',
+      horaInicio: '10:00:00',
+      horaFin: '12:00:00',
+      zonaHoraria: 'America/Santo_Domingo',
+      ubicacion: {
+        nombre: 'ITLA, La Caleta, Santo Domingo Este',
+        latitud: 18.4512,
+        longitud: -69.6626,
+      },
+      probabilidadMaximaLluvia: 70,
+      umbralProbabilidadLluvia: 60,
+      advertenciaLluvia: true,
+      horasEvaluadas: [
+        { hora: '10:00:00', probabilidadLluvia: 70 },
+        { hora: '11:00:00', probabilidadLluvia: 50 },
+      ],
+      orientacion: 'Orientación para actividades al aire libre.',
+      mensaje: 'Advertencia de lluvia.',
+    }
+
+    resolverReservaA(jsonResponse(200, payloadValidoA))
+    assert.equal(await promesaReservaA, null)
+
+    // Ahora lanza evaluación para reserva B y cambia de sesión antes de que responda
+    let resolverReservaB!: (response: Response) => void
+    const promesaReservaB = ejecutarEvaluacionClimaticaReserva(
+      reservaB,
+      {
+        sigueActivo: () =>
+          reservaSeleccionada === reservaB && opClimaActiva === 2,
+      },
+      {
+        config: testConfig,
+        fetchImpl: () =>
+          new Promise<Response>((resolve) => {
+            resolverReservaB = resolve
+          }),
+      }
+    )
+
+    limpiarSesionEnMemoria()
+    await autenticarUsuarioPrueba({
+      id: '66666666-7777-8888-9999-aaaaaaaaaaaa',
+      nombre: 'Usuario Dos',
+      correo: 'dos@itla.edu.do',
+      rol: 'Estandar',
+      token: 'token-clima-2',
+    })
+
+    resolverReservaB(
+      jsonResponse(200, {
+        ...payloadValidoA,
+        reservaId: reservaB,
+      })
+    )
+    assert.equal(await promesaReservaB, null)
   })
 })
