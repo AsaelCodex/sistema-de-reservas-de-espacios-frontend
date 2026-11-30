@@ -9,17 +9,23 @@ import {
 import type { ApiConfig } from '../../shared/config/env.ts'
 import {
   clasificarErrorActivacion,
+  clasificarErrorRestablecimientoContrasena,
+  clasificarErrorSolicitudRecuperacion,
   extraerMensajeRespuestaPublica,
   validarCredencialSesion,
   validarUsuarioAutenticado,
   type ErrorActivacionClasificado,
+  type ErrorRestablecimientoContrasenaClasificado,
+  type ErrorSolicitudRecuperacionClasificado,
   type EstadoSesion,
   type IniciarSesionRequest,
   type ReenviarActivacionRequest,
   type RegistrarUsuarioRequest,
   type RegistrarUsuarioResultado,
+  type RestablecerContrasenaRequest,
   type ResultadoCierreSesion,
   type ResultadoOperacionPublica,
+  type SolicitarRecuperacionContrasenaRequest,
   type UsuarioAutenticado,
 } from './types/auth.ts'
 
@@ -406,5 +412,140 @@ export async function reenviarEnlaceActivacion(
       respuestaRaw,
       'Si el correo corresponde a una cuenta pendiente de activación, se enviará un nuevo enlace.'
     ),
+  }
+}
+
+/**
+ * Solicita un código de recuperación de contraseña (RF-CA-09, RF-CA-10).
+ * - Invoca `POST /api/recuperacion-contrasena` con `auth: false` y `{ correo }`.
+ * - Mantiene respuesta pública neutral exista o no la cuenta registrada.
+ */
+export async function solicitarRecuperacionContrasena(
+  datos: SolicitarRecuperacionContrasenaRequest,
+  options: SessionOperationOptions = {}
+): Promise<ResultadoOperacionPublica> {
+  const respuestaRaw = await httpRequest<unknown>('/api/recuperacion-contrasena', {
+    method: 'POST',
+    auth: false,
+    body: {
+      correo: datos.correo.trim(),
+    },
+    fetchImpl: options.fetchImpl,
+    config: options.config,
+    signal: options.signal,
+  })
+
+  return {
+    mensaje: extraerMensajeRespuestaPublica(
+      respuestaRaw,
+      'Si el correo está registrado, recibirás un mensaje para recuperar tu contraseña.'
+    ),
+  }
+}
+
+/**
+ * Canjea un código de recuperación y establece una nueva contraseña (RF-CA-10, RF-CA-11, RF-CA-12, RF-CA-14).
+ * - Invoca `POST /api/recuperacion-contrasena/cambio` con `auth: false` y las claves exactas
+ *   `{ correo, codigo, contrasenaNueva }` (clave `contrasenaNueva` SIN `ñ`).
+ * - Trata `codigo` como texto (`String(datos.codigo).trim()`), conservando ceros iniciales (`"012345"`).
+ * - No recorta ni transforma `contrasenaNueva`.
+ * - No inicia sesión automáticamente.
+ */
+export async function restablecerContrasenaConCodigo(
+  datos: RestablecerContrasenaRequest,
+  options: SessionOperationOptions = {}
+): Promise<ResultadoOperacionPublica> {
+  const respuestaRaw = await httpRequest<unknown>('/api/recuperacion-contrasena/cambio', {
+    method: 'POST',
+    auth: false,
+    body: {
+      correo: datos.correo.trim(),
+      codigo: String(datos.codigo).trim(),
+      contrasenaNueva: datos.contrasenaNueva,
+    },
+    fetchImpl: options.fetchImpl,
+    config: options.config,
+    signal: options.signal,
+  })
+
+  return {
+    mensaje: extraerMensajeRespuestaPublica(
+      respuestaRaw,
+      'La contraseña fue actualizada.'
+    ),
+  }
+}
+
+export interface EstadoResultadoSolicitudRecuperacion {
+  readonly mensajeExito: string | null
+  readonly errorSolicitud: ErrorSolicitudRecuperacionClasificado | null
+}
+
+/**
+ * Ejecuta la solicitud de recuperación de contraseña con protección ante respuestas tardías:
+ * si el usuario abandona `/recuperar-contrasena` o la operación deja de estar vigente antes
+ * de que el servidor responda, devuelve `null` para no alterar ni navegar desde otra pantalla.
+ */
+export async function ejecutarSolicitudRecuperacionContrasena(
+  datos: SolicitarRecuperacionContrasenaRequest,
+  contexto: {
+    readonly sigueActivo: () => boolean
+  },
+  options: SessionOperationOptions = {}
+): Promise<EstadoResultadoSolicitudRecuperacion | null> {
+  try {
+    const resultado = await solicitarRecuperacionContrasena(datos, options)
+    if (!contexto.sigueActivo()) {
+      return null
+    }
+    return {
+      mensajeExito: resultado.mensaje,
+      errorSolicitud: null,
+    }
+  } catch (error) {
+    if (!contexto.sigueActivo()) {
+      return null
+    }
+    return {
+      mensajeExito: null,
+      errorSolicitud: clasificarErrorSolicitudRecuperacion(error),
+    }
+  }
+}
+
+export interface EstadoResultadoRestablecimientoContrasena {
+  readonly mensajeExito: string | null
+  readonly errorRestablecimiento: ErrorRestablecimientoContrasenaClasificado | null
+}
+
+/**
+ * Ejecuta el canje del código de recuperación con protección ante respuestas tardías:
+ * si el usuario abandona `/restablecer-contrasena` o la operación deja de estar vigente antes
+ * de que el servidor responda, devuelve `null` para no modificar el estado ni navegar en otra vista.
+ */
+export async function ejecutarRestablecimientoContrasena(
+  datos: RestablecerContrasenaRequest,
+  contexto: {
+    readonly sigueActivo: () => boolean
+  },
+  options: SessionOperationOptions = {}
+): Promise<EstadoResultadoRestablecimientoContrasena | null> {
+  try {
+    const resultado = await restablecerContrasenaConCodigo(datos, options)
+    if (!contexto.sigueActivo()) {
+      return null
+    }
+    return {
+      mensajeExito: resultado.mensaje,
+      errorRestablecimiento: null,
+    }
+  } catch (error) {
+    if (!contexto.sigueActivo()) {
+      return null
+    }
+    return {
+      mensajeExito: null,
+      errorRestablecimiento: clasificarErrorRestablecimientoContrasena(error),
+    }
   }
 }

@@ -121,6 +121,53 @@ export interface ErrorActivacionClasificado {
   readonly fieldErrors: Record<string, string[]>
 }
 
+/**
+ * Cuerpo comprobado de POST /api/recuperacion-contrasena (RF-CA-09, RF-CA-10).
+ */
+export interface SolicitarRecuperacionContrasenaRequest {
+  readonly correo: string
+}
+
+/**
+ * Cuerpo comprobado de POST /api/recuperacion-contrasena/cambio (RF-CA-10, RF-CA-11, RF-CA-12, RF-CA-14).
+ * Respeta la clave exacta `contrasenaNueva` SIN `ñ`.
+ * `codigo` se trata como texto para conservar posibles ceros iniciales (`"012345"`).
+ * No se recorta ni transforma `contrasenaNueva`.
+ */
+export interface RestablecerContrasenaRequest {
+  readonly correo: string
+  readonly codigo: string
+  readonly contrasenaNueva: string
+}
+
+export type CategoriaErrorSolicitudRecuperacion =
+  | 'validacion'
+  | 'conexion'
+  | 'servidor'
+
+export interface ErrorSolicitudRecuperacionClasificado {
+  readonly categoria: CategoriaErrorSolicitudRecuperacion
+  readonly titulo: string
+  readonly mensaje: string
+  readonly fieldErrors: Record<string, string[]>
+}
+
+export type CategoriaErrorRestablecimientoContrasena =
+  | 'codigo_invalido'
+  | 'codigo_vencido'
+  | 'codigo_reutilizado'
+  | 'codigo_agotado'
+  | 'validacion'
+  | 'conexion'
+  | 'servidor'
+
+export interface ErrorRestablecimientoContrasenaClasificado {
+  readonly categoria: CategoriaErrorRestablecimientoContrasena
+  readonly titulo: string
+  readonly mensaje: string
+  readonly fieldErrors: Record<string, string[]>
+}
+
 const ISO_8601_WITH_TZ_REGEX =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(Z|[+-](\d{2}):(\d{2}))$/
 
@@ -472,6 +519,136 @@ export function clasificarErrorReenvioActivacion(
     categoria: 'servidor',
     titulo: 'No se pudo solicitar el reenvío',
     mensaje: 'Ocurrió un error al procesar el reenvío del enlace de activación.',
+    fieldErrors: {},
+  }
+}
+
+export function clasificarErrorSolicitudRecuperacion(
+  error: unknown
+): ErrorSolicitudRecuperacionClasificado {
+  if (error instanceof ApiError) {
+    if (error.kind === 'validation') {
+      return {
+        categoria: 'validacion',
+        titulo: 'Correo inválido',
+        mensaje: error.message,
+        fieldErrors: error.fieldErrors,
+      }
+    }
+
+    if (error.kind === 'network' || error.kind === 'service_unavailable') {
+      return {
+        categoria: 'conexion',
+        titulo: 'Error de conexión',
+        mensaje: error.message,
+        fieldErrors: {},
+      }
+    }
+
+    return {
+      categoria: 'servidor',
+      titulo: 'No se pudo solicitar la recuperación',
+      mensaje: error.message,
+      fieldErrors: {},
+    }
+  }
+
+  return {
+    categoria: 'servidor',
+    titulo: 'No se pudo solicitar la recuperación',
+    mensaje: 'Ocurrió un error al procesar la solicitud de recuperación de contraseña.',
+    fieldErrors: {},
+  }
+}
+
+export function clasificarErrorRestablecimientoContrasena(
+  error: unknown
+): ErrorRestablecimientoContrasenaClasificado {
+  if (error instanceof ApiError) {
+    if (error.kind === 'network' || error.kind === 'service_unavailable') {
+      return {
+        categoria: 'conexion',
+        titulo: 'Error de conexión',
+        mensaje: error.message,
+        fieldErrors: {},
+      }
+    }
+
+    if (
+      error.kind === 'validation' ||
+      error.kind === 'not_found' ||
+      error.kind === 'conflict' ||
+      error.kind === 'forbidden' ||
+      error.kind === 'invalid_credentials'
+    ) {
+      const normalized = error.message.toLowerCase()
+
+      if (normalized.includes('vencid') || normalized.includes('expir')) {
+        return {
+          categoria: 'codigo_vencido',
+          titulo: 'Código de recuperación vencido',
+          mensaje: error.message,
+          fieldErrors: error.fieldErrors,
+        }
+      }
+
+      if (normalized.includes('ya fue usado') || normalized.includes('reutiliz')) {
+        return {
+          categoria: 'codigo_reutilizado',
+          titulo: 'Código de recuperación ya utilizado',
+          mensaje: error.message,
+          fieldErrors: error.fieldErrors,
+        }
+      }
+
+      if (
+        normalized.includes('límite de intentos') ||
+        normalized.includes('limite de intentos') ||
+        normalized.includes('intentos')
+      ) {
+        return {
+          categoria: 'codigo_agotado',
+          titulo: 'Código de recuperación bloqueado por intentos',
+          mensaje: error.message,
+          fieldErrors: error.fieldErrors,
+        }
+      }
+
+      if (
+        (normalized.includes('código') || normalized.includes('codigo')) &&
+        (normalized.includes('no es válido') ||
+          normalized.includes('no es valido') ||
+          normalized.includes('inválido') ||
+          normalized.includes('invalido'))
+      ) {
+        return {
+          categoria: 'codigo_invalido',
+          titulo: 'Código de recuperación inválido',
+          mensaje: error.message,
+          fieldErrors: error.fieldErrors,
+        }
+      }
+
+      return {
+        categoria: 'validacion',
+        titulo: 'Datos de restablecimiento inválidos',
+        mensaje: error.message,
+        fieldErrors: error.fieldErrors,
+      }
+    }
+
+    return {
+      categoria: 'servidor',
+      titulo: 'No se pudo restablecer la contraseña',
+      mensaje: error.message,
+      fieldErrors: {},
+    }
+  }
+
+  return {
+    categoria: 'servidor',
+    titulo: 'No se pudo restablecer la contraseña',
+    mensaje: 'Ocurrió un error al procesar el restablecimiento de contraseña.',
     fieldErrors: {},
   }
 }

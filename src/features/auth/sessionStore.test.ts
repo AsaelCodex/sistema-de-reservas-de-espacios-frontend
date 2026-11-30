@@ -10,12 +10,16 @@ import {
   activarCuentaConToken,
   cerrarSesion,
   ejecutarCanjeTokenActivacion,
+  ejecutarRestablecimientoContrasena,
+  ejecutarSolicitudRecuperacionContrasena,
   establecerSesion,
   getSessionSnapshot,
   iniciarSesion,
   limpiarSesionEnMemoria,
   reenviarEnlaceActivacion,
   registrarUsuario,
+  restablecerContrasenaConCodigo,
+  solicitarRecuperacionContrasena,
   type EstadoResultadoCanjeToken,
 } from './sessionStore.ts'
 import {
@@ -23,6 +27,8 @@ import {
   clasificarErrorLogin,
   clasificarErrorReenvioActivacion,
   clasificarErrorRegistro,
+  clasificarErrorRestablecimientoContrasena,
+  clasificarErrorSolicitudRecuperacion,
   extraerTokenActivacionDeQuery,
 } from './types/auth.ts'
 
@@ -1180,5 +1186,282 @@ describe('Gestión de sesión en memoria y AuthProvider', () => {
     assert.equal(tokenEnUrlPostCanje, null)
     assert.equal(resultadoVigente?.mensajeExito, 'Cuenta activada exitosamente.')
     assert.equal(resultadoVigente?.errorCanje, null)
+  })
+
+  it('solicitarRecuperacionContrasena envía POST /api/recuperacion-contrasena público con { correo } y conserva respuesta pública neutral', async () => {
+    const calls: Array<{
+      url: string
+      method: string
+      headers: Record<string, string>
+      body: string | undefined
+    }> = []
+
+    const mensajeNeutral =
+      'Si el correo está registrado, recibirás un mensaje para recuperar tu contraseña.'
+
+    const resRegistrado = await solicitarRecuperacionContrasena(
+      { correo: '  registrado@itla.edu.do  ' },
+      {
+        fetchImpl: async (input, init) => {
+          calls.push({
+            url: String(input),
+            method: init?.method ?? 'GET',
+            headers: (init?.headers ?? {}) as Record<string, string>,
+            body: typeof init?.body === 'string' ? init.body : undefined,
+          })
+          return new Response(JSON.stringify({ mensaje: mensajeNeutral }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        },
+      }
+    )
+
+    const resNoRegistrado = await solicitarRecuperacionContrasena(
+      { correo: 'noexiste@itla.edu.do' },
+      {
+        fetchImpl: async (input, init) => {
+          calls.push({
+            url: String(input),
+            method: init?.method ?? 'GET',
+            headers: (init?.headers ?? {}) as Record<string, string>,
+            body: typeof init?.body === 'string' ? init.body : undefined,
+          })
+          return new Response(JSON.stringify({ mensaje: mensajeNeutral }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          })
+        },
+      }
+    )
+
+    assert.equal(calls.length, 2)
+    assert.equal(calls[0]?.url, '/api/recuperacion-contrasena')
+    assert.equal(calls[0]?.method, 'POST')
+    assert.equal(calls[0]?.headers.Authorization, undefined)
+    assert.deepEqual(JSON.parse(calls[0]?.body ?? '{}'), {
+      correo: 'registrado@itla.edu.do',
+    })
+    assert.equal(resRegistrado.mensaje, mensajeNeutral)
+    assert.equal(resNoRegistrado.mensaje, mensajeNeutral)
+
+    await assert.rejects(
+      () =>
+        solicitarRecuperacionContrasena(
+          { correo: 'invalido' },
+          {
+            fetchImpl: async () =>
+              new Response(
+                JSON.stringify({
+                  mensaje:
+                    'El correo no tiene un formato válido y no puede exceder 200 caracteres.',
+                }),
+                { status: 400, headers: { 'content-type': 'application/json' } }
+              ),
+          }
+        ),
+      (error: unknown) => {
+        const clasificado = clasificarErrorSolicitudRecuperacion(error)
+        assert.equal(clasificado.categoria, 'validacion')
+        assert.ok(clasificado.mensaje.includes('formato válido'))
+        return true
+      }
+    )
+  })
+
+  it('restablecerContrasenaConCodigo envía POST /api/recuperacion-contrasena/cambio público con { correo, codigo, contrasenaNueva } sin ñ, conserva ceros iniciales en codigo y no recorta la contraseña ni inicia sesión', async () => {
+    const calls: Array<{
+      url: string
+      method: string
+      headers: Record<string, string>
+      body: string | undefined
+    }> = []
+
+    const contrasenaConEspacios = '  NuevaClave987  '
+
+    const resultado = await restablecerContrasenaConCodigo(
+      {
+        correo: '  usuario@itla.edu.do  ',
+        codigo: '  004812  ',
+        contrasenaNueva: contrasenaConEspacios,
+      },
+      {
+        fetchImpl: async (input, init) => {
+          calls.push({
+            url: String(input),
+            method: init?.method ?? 'GET',
+            headers: (init?.headers ?? {}) as Record<string, string>,
+            body: typeof init?.body === 'string' ? init.body : undefined,
+          })
+          return new Response(
+            JSON.stringify({ mensaje: 'La contraseña fue actualizada.' }),
+            {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            }
+          )
+        },
+      }
+    )
+
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0]?.url, '/api/recuperacion-contrasena/cambio')
+    assert.equal(calls[0]?.method, 'POST')
+    assert.equal(calls[0]?.headers.Authorization, undefined)
+
+    const parsedPayload = JSON.parse(calls[0]?.body ?? '{}') as Record<string, unknown>
+    assert.deepEqual(Object.keys(parsedPayload).sort(), [
+      'codigo',
+      'contrasenaNueva',
+      'correo',
+    ])
+    assert.equal('contraseñaNueva' in parsedPayload, false)
+    assert.equal(parsedPayload.correo, 'usuario@itla.edu.do')
+    assert.equal(parsedPayload.codigo, '004812')
+    assert.equal(typeof parsedPayload.codigo, 'string')
+    assert.equal(parsedPayload.contrasenaNueva, contrasenaConEspacios)
+
+    assert.equal(resultado.mensaje, 'La contraseña fue actualizada.')
+    assert.equal(getSessionToken(), null)
+    assert.equal(getSessionSnapshot().status, 'anonymous')
+  })
+
+  it('clasifica código inválido, vencido, reutilizado, agotado, validación y fallo de conexión en restablecimiento de contraseña', async () => {
+    const casos: Array<{
+      mensajeServidor: string
+      categoriaEsperada:
+        | 'codigo_invalido'
+        | 'codigo_vencido'
+        | 'codigo_reutilizado'
+        | 'codigo_agotado'
+        | 'validacion'
+    }> = [
+      {
+        mensajeServidor: 'El código de recuperación no es válido.',
+        categoriaEsperada: 'codigo_invalido',
+      },
+      {
+        mensajeServidor: 'El código de recuperación ha vencido.',
+        categoriaEsperada: 'codigo_vencido',
+      },
+      {
+        mensajeServidor: 'El código de recuperación ya fue usado.',
+        categoriaEsperada: 'codigo_reutilizado',
+      },
+      {
+        mensajeServidor: 'El código de recuperación superó el límite de intentos.',
+        categoriaEsperada: 'codigo_agotado',
+      },
+      {
+        mensajeServidor: 'La contraseña nueva debe ser distinta de la anterior.',
+        categoriaEsperada: 'validacion',
+      },
+    ]
+
+    for (const caso of casos) {
+      await assert.rejects(
+        () =>
+          restablecerContrasenaConCodigo(
+            {
+              correo: 'u@itla.edu.do',
+              codigo: '012345',
+              contrasenaNueva: 'Password123',
+            },
+            {
+              fetchImpl: async () =>
+                new Response(JSON.stringify({ mensaje: caso.mensajeServidor }), {
+                  status: 400,
+                  headers: { 'content-type': 'application/json' },
+                }),
+            }
+          ),
+        (error: unknown) => {
+          const clasificado = clasificarErrorRestablecimientoContrasena(error)
+          assert.equal(clasificado.categoria, caso.categoriaEsperada)
+          assert.equal(clasificado.mensaje, caso.mensajeServidor)
+          return true
+        }
+      )
+    }
+
+    await assert.rejects(
+      () =>
+        restablecerContrasenaConCodigo(
+          {
+            correo: 'u@itla.edu.do',
+            codigo: '012345',
+            contrasenaNueva: 'Password123',
+          },
+          {
+            fetchImpl: async () => {
+              throw new TypeError('Failed to fetch')
+            },
+          }
+        ),
+      (error: unknown) => {
+        const clasificado = clasificarErrorRestablecimientoContrasena(error)
+        assert.equal(clasificado.categoria, 'conexion')
+        return true
+      }
+    )
+  })
+
+  it('ignora respuestas tardías de solicitud de recuperación y de restablecimiento de contraseña tras abandonar la pantalla', async () => {
+    let vistaSolicitudActiva = true
+    let resolverSolicitud!: (res: Response) => void
+    const promesaSolicitud = new Promise<Response>((resolve) => {
+      resolverSolicitud = resolve
+    })
+
+    const solicitudEnVuelo = ejecutarSolicitudRecuperacionContrasena(
+      { correo: 'lento@itla.edu.do' },
+      { sigueActivo: () => vistaSolicitudActiva },
+      { fetchImpl: async () => promesaSolicitud }
+    )
+
+    // El usuario navega a /login antes de que termine la solicitud
+    vistaSolicitudActiva = false
+    resolverSolicitud(
+      new Response(
+        JSON.stringify({
+          mensaje:
+            'Si el correo está registrado, recibirás un mensaje para recuperar tu contraseña.',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    )
+
+    const resSolicitudTardia = await solicitudEnVuelo
+    assert.equal(resSolicitudTardia, null)
+
+    let vistaRestablecimientoActiva = true
+    let resolverRestablecimiento!: (res: Response) => void
+    const promesaRestablecimiento = new Promise<Response>((resolve) => {
+      resolverRestablecimiento = resolve
+    })
+
+    const restablecimientoEnVuelo = ejecutarRestablecimientoContrasena(
+      {
+        correo: 'lento@itla.edu.do',
+        codigo: '012345',
+        contrasenaNueva: 'PasswordNueva123',
+      },
+      { sigueActivo: () => vistaRestablecimientoActiva },
+      { fetchImpl: async () => promesaRestablecimiento }
+    )
+
+    // El usuario navega a otra pantalla antes de que responda el canje del código
+    vistaRestablecimientoActiva = false
+    resolverRestablecimiento(
+      new Response(JSON.stringify({ mensaje: 'La contraseña fue actualizada.' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    )
+
+    const resRestablecimientoTardio = await restablecimientoEnVuelo
+    assert.equal(resRestablecimientoTardio, null)
+    assert.equal(getSessionToken(), null)
+    assert.equal(getSessionSnapshot().status, 'anonymous')
   })
 })
