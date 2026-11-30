@@ -62,6 +62,10 @@ evidencia cuando corresponda.
   públicas/autenticadas/administrativas, vistas de acceso denegado y ruta
   inexistente, y consolidación del contrato vigente en
   `docs/contrato-api-frontend.md`.
+- Bloque 02 en `feature/frontend-registration`: pantallas públicas `/registro`
+  y `/activar`, creación de usuario (`POST /api/usuarios`), canje mediante
+  confirmación explícita (`GET /api/activaciones?token=...`) y reenvío público
+  (`POST /api/activaciones/reenviar`).
 
 ### Estado histórico documentado del backend (repositorio separado)
 
@@ -148,8 +152,8 @@ puede ser `Estandar`. Respetar los valores realmente serializados.
 | Método y ruta | Uso | Acceso |
 | --- | --- | --- |
 | POST `/api/usuarios` | Registro | Público |
-| GET `/activar?token=...` | Activación | Público |
-| POST `/activar/reenviar` | Reenviar activación | Público |
+| GET `/api/activaciones?token=...` | Activación | Público |
+| POST `/api/activaciones/reenviar` | Reenviar activación | Público |
 | POST `/api/sesiones` | Iniciar sesión | Público |
 | DELETE `/api/sesiones` | Cerrar sesión | Autenticado |
 | GET `/api/usuarios/yo` | Consultar identidad y rol | Autenticado |
@@ -207,6 +211,10 @@ no renombrarlos sin un adaptador explícito y comprobado.
     (`"Administrador"` o `"Estandar"`/`"Estándar"`). El cliente valida que `id` esté
     presente para acciones de propietario y restricciones sobre el propio usuario.
   - `POST /api/usuarios` recibe `{ nombre, correo, contraseña }`.
+  - `GET /api/activaciones?token=...` y `POST /api/activaciones/reenviar` (`{ correo }`)
+    se consumen con `auth: false` a través del proxy `/api`; la pantalla de React
+    permanece en `/activar?token=...` (sin interceptar `/activar` en Vite) y el backend
+    genera enlaces con `APP_PUBLIC_BASE_URL=http://localhost:5173`.
   - `PUT /api/usuarios/yo/contrasena` recibe `{ contraseñaActual, contraseñaNueva }` e
     invalida las sesiones del usuario en el servidor.
   - `POST /api/recuperacion-contrasena` recibe `{ correo }` y
@@ -215,9 +223,6 @@ no renombrarlos sin un adaptador explícito y comprobado.
   - `POST /api/reservas` recibe `{ espacio, fecha, horaInicio, horaFin }` y
     devuelve códigos 201, 400, 401, 403, 404, 409 o 503 (`docs/contrato-negocio.md`).
 - **Pendiente de decisión de transporte / backend:**
-  - Estrategia de transporte y URL pública para `GET /activar?token=...` y
-    `POST /activar/reenviar` (`{ correo }`) para no colisionar con la ruta de
-    cliente `/activar` (previo al bloque 02).
   - Endpoint de consulta de auditoría (no expuesto en la versión revisada del backend).
 
 ## 7. Conexión, sesión y seguridad
@@ -235,9 +240,8 @@ no renombrarlos sin un adaptador explícito y comprobado.
     Caddy, CloudFront), mantener `VITE_API_BASE_URL` vacío y enrutar `/api/*`
     hacia el backend en el servidor web.
   - Configurar fallback de rutas SPA hacia `/index.html` únicamente para rutas
-    de cliente, excluyendo explícitamente `/api/*` (y rutas de servidor como
-    `/activar`) para que el servidor estático no absorba respuestas ni errores
-    de la API.
+    de cliente (incluyendo `/activar`), excluyendo explícitamente `/api/*` para
+    que el servidor estático no absorba respuestas ni errores de la API.
   - Si se despliegan en orígenes distintos, definir `VITE_API_BASE_URL` con el
     origen absoluto de la API (`https://...`) y habilitar CORS en ASP.NET Core
     permitiendo el origen del frontend, métodos `GET, POST, PUT, DELETE` y

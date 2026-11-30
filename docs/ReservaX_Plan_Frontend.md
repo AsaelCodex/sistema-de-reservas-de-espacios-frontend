@@ -51,16 +51,18 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 **Limitaciones conocidas:**
 - La sesión vive exclusivamente en memoria: recargar la pestaña (`F5`) o escribir una URL directamente provocando una recarga completa del documento reinicia la memoria del navegador y exige autenticarse de nuevo.
 - Un token emitido por `POST /api/sesiones` cuyo intento es reemplazado en cliente antes de completar `GET /api/usuarios/yo` se descarta de la memoria del navegador sin invocar `DELETE /api/sesiones`.
-- El transporte de `/activar` y `/activar/reenviar` (rutas en la raíz del servidor) permanece pendiente de definir (proxy dedicado o CORS) y de acordar la URL pública del enlace de correo antes de implementar el bloque 02.
+- El transporte de activación quedó resuelto al iniciar el bloque 02: pantalla React en `/activar?token=...` (sin interceptar `/activar` en Vite), endpoints públicos `GET /api/activaciones?token=...` y `POST /api/activaciones/reenviar` bajo el proxy `/api` existente (`auth: false`), y generación de enlaces en el backend con `APP_PUBLIC_BASE_URL=http://localhost:5173`.
 
 ## 02. Registro y activación
 
 - Rutas de pantalla propuestas: `/registro` y `/activar`.
 - Registro: `POST /api/usuarios` con `{ nombre, correo, contraseña }`. Mostrar resultado y siguiente paso de activación; no iniciar sesión automáticamente.
-- Activación actual: `GET /activar?token=...`. Reenvío actual: `POST /activar/reenviar` con `{ correo }`.
-- Resolver el transporte antes de implementarlo: el proxy actual solo cubre `/api`; la pantalla `/activar` puede colisionar con el endpoint del backend. Usar un prefijo de proxy dedicado con reescritura, o el origen explícito del backend con CORS. Un alias `/api/activar` sería un cambio coordinado de backend, no un contrato existente.
-- Revisar el destino del enlace generado en el correo: una llamada correcta desde React no basta si el enlace sigue abriendo JSON de la API. Acordar la URL pública de activación y su configuración para desarrollo y despliegue.
-- Evitar consumir tokens por efectos duplicados de montaje, prefetch o reintentos automáticos. No registrar ni conservar el token de activación; retirar el parámetro de la URL al completar el canje.
+- Decisión de transporte resuelta:
+  - Pantalla React: `/activar?token=...` (no se intercepta `/activar` en Vite).
+  - Canje público: `GET /api/activaciones?token=...` (`auth: false`, proxy `/api` existente).
+  - Reenvío público: `POST /api/activaciones/reenviar` con `{ correo }` (`auth: false`, proxy `/api` existente).
+  - El backend genera los enlaces de correo usando `APP_PUBLIC_BASE_URL=http://localhost:5173`.
+- Canjear el token mediante confirmación explícita del usuario para evitar consumir tokens por efectos duplicados de montaje, prefetch o reintentos automáticos. No registrar ni conservar el token de activación; retirar el parámetro de la URL al completar el canje.
 
 **Aceptación:** registro → correo de prueba → enlace → activación → login funciona en navegador; token vencido, inválido o reutilizado y reenvío tienen mensajes controlados. No usar tokens de producción como datos de prueba.
 
@@ -183,7 +185,7 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 | Tema | Evidencia o limitación | Consecuencia |
 |---|---|---|
-| Activación y correo | Rutas raíz `/activar`; frontend usa proxy `/api` | Resolver URL pública y proxy/CORS antes de cerrar bloque 02 |
+| Activación y correo | Resuelto en bloque 02: pantalla `/activar?token=...`, API `/api/activaciones` y `/api/activaciones/reenviar` (`auth: false`) | El backend genera enlaces con `APP_PUBLIC_BASE_URL=http://localhost:5173` sin interceptar `/activar` en Vite |
 | Restablecimiento forzado | Solo emite código y encola correo | RF-CA-13 pendiente; no simular invalidación con una etiqueta |
 | Auditoría | No se identificó controlador de consulta de auditoría en esta versión | La pantalla de auditoría requiere API y datos; no forma parte de los bloques ejecutables actuales |
 | Cuatro entidades de negocio relacionadas | RF-NEG-01 exige modelo persistente, no cuatro pantallas o entidades Core | Verificación y posible ampliación backend separada; este plan no certifica su cumplimiento |
