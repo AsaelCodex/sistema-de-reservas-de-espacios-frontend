@@ -22,7 +22,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 | Validado |
 | 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 | Validado |
 | 06 | `feature/frontend-reservations` | Crear, consultar y cancelar reservas propias | 05 para el recorrido de permiso concedido | Validado |
-| 07 | `feature/frontend-reservations-admin` | Gestión de estados de reservas por administrador | 06 | Pendiente |
+| 07 | `feature/frontend-reservations-admin` | Gestión de estados de reservas por administrador | 06 | Implementado, pendiente de revisión |
 | 08 | `feature/frontend-weather` | Evaluación climática de una reserva | 06 | Pendiente |
 | 09 | `feature/frontend-documents` | Subida, listado, descarga y eliminación | 01 y extensión del cliente HTTP | Pendiente |
 | 10 | `feature/frontend-notifications` | Bandeja y preferencia de correo | 04, 05 y 07 para eventos reales | Pendiente |
@@ -224,6 +224,8 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## 07. Administración de reservas
 
+**Estado:** Implementado, pendiente de revisión.
+
 - Pantalla `/admin/reservas` sobre `GET /api/reservas`.
 - Acciones `PUT /api/reservas/{id}/confirmar`, `/rechazar`, `/cancelar` y `/finalizar`.
 - Matriz visual basada en el estado devuelto; el backend vuelve a validar cada transición.
@@ -235,6 +237,28 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 | Rechazada, Cancelada, Finalizada | Ninguna |
 
 **Aceptación:** cada transición permitida actualiza la lista; una transición prohibida o concurrente muestra el rechazo y permite refrescar datos; los estados terminales no presentan acciones de transición.
+
+**Verificaciones ejecutadas:**
+- **Pruebas automatizadas (`node --test`), linter y compilación:** `npm test` (59 pruebas aprobadas en 6 suites, incluyendo 4 pruebas nuevas en `src/features/reservas/reservasService.test.ts` para matriz de acciones administrativas por estado y estados destino, consulta `GET /api/reservas` y transiciones `PUT /api/reservas/{id}/confirmar|rechazar|cancelar|finalizar` sin cuerpo JSON y conservando precisión `TimeSpan` de hasta 7 dígitos, clasificación de errores `400`/`401`/`403`/`404`/`409`/red/`503` sanitizado sin reintentos automáticos y con `requiereActualizarListado = true` en `404`/`409`, y descarte de respuestas tardías ante cierre/cambio de sesión o consulta/operación más reciente), `npm run lint` (0 errores) y `npm run build` (`tsc -b && vite build` exitoso).
+- **Verificación directa contra la API .NET en Docker (`http://localhost:5137`) y contraste con el código fuente del backend (`ReservasController.cs`, `ListadoReservasService.cs`, `TransicionReservaService.cs`, `TransicionesReserva.cs`):**
+  1. `GET /api/reservas` y `PUT /api/reservas/{id}/confirmar|rechazar|cancelar|finalizar` sin token devuelven `401 Unauthorized`.
+  2. Un usuario `Estandar` autenticado recibe `403 Forbidden` al consultar `GET /api/reservas` y al invocar `PUT /api/reservas/{id}/confirmar`, `/rechazar` o `/finalizar` (incluso sobre una reserva propia).
+  3. Un `Administrador` que invoca `PUT /api/reservas/{id}/confirmar` sobre un GUID inexistente recibe `404 Not Found` (`{ mensaje }`), y al intentar `PUT /api/reservas/{id}/finalizar` sobre una reserva en estado `Solicitada` recibe `409 Conflict` (`{ mensaje: "La transición de Solicitada a Finalizada no está permitida." }`).
+  4. Ninguno de los cuatro endpoints `PUT /api/reservas/{id}/confirmar|rechazar|cancelar|finalizar` declara parámetro `[FromBody]` ni campo `motivo` en `ReservasController.cs`, y todos devuelven `200 OK` directamente con la proyección `{ id, usuarioId, espacio, fecha: "YYYY-MM-DDT00:00:00", horaInicio, horaFin, estado, creadaEn }`.
+- **Recorrido automatizado en navegador real (Google Chrome headless vía protocolo CDP contra Vite `http://localhost:5173` y la API .NET `http://localhost:5137` usando cuentas y reservas de prueba propias):**
+  1. Sin sesión (`A`), navegar a `/admin/reservas` redirige a `/login`.
+  2. Con sesión de usuario `Estandar` (`B`), la barra de navegación no muestra el enlace a `/admin/reservas` y al navegar a `/admin/reservas` se presenta la vista `403 · Acceso restringido` (`vista-acceso-denegado`) conservando la sesión activa.
+  3. Con sesión de `Administrador` (`C`), el enlace `/admin/reservas` es visible y carga `GET /api/reservas` mostrando los campos disponibles (`espacio`, `fecha` de calendario sin desplazamiento UTC, `horaInicio`–`horaFin` conservando fracciones `TimeSpan` de 7 dígitos `08:00:00.1234567 – 09:00:00.7654321`, `estado`, `usuarioId`, `creadaEn` en `America/Santo_Domingo`, `id` y matriz de acciones administrativas).
+  4. Pulsar una acción administrativa (`D`) abre primero el panel de confirmación explícita (`0` peticiones `PUT` antes de confirmar); un doble envío síncrono del formulario de confirmación (`requestSubmit()` consecutivo) emite una única petición `PUT /api/reservas/{id}/confirmar` (`200`), actualiza el listado desde `GET /api/reservas` a estado `Confirmada` y cambia las acciones disponibles de `Confirmar / Rechazar / Cancelar` a `Finalizar / Cancelar`.
+  5. Se verificaron en navegador todas las transiciones administrativas permitidas: `Solicitada -> Confirmada` (`D`), `Confirmada -> Finalizada` (`E`), `Solicitada -> Rechazada` (`F`), `Solicitada -> Cancelada` y `Confirmada -> Cancelada` (`G`). Las filas en `Rechazada`, `Cancelada` y `Finalizada` muestran `Estado terminal (sin acciones)` y ningún botón de transición.
+  6. Conflicto concurrente `409` en navegador (`H`): al abrir el panel para confirmar una reserva `Solicitada` que otra sesión rechaza previamente en el servidor, confirmar desde el navegador recibe `409 Conflict`, presenta alerta `conflicto_estado` y recarga automáticamente el listado reflejando el estado `Rechazada`.
+  7. Foco accesible por teclado y presentación móvil en viewport `375x667` (`I`) sin desbordamiento horizontal (`scrollWidth = 375 <= innerWidth = 375`).
+
+**Limitaciones conocidas:**
+- **Proyección de `GET /api/reservas`:** el backend proyecta `{ id, usuarioId, espacio, fecha, horaInicio, horaFin, estado, creadaEn }` y no incluye el nombre ni el correo del usuario propietario ni admite filtros o paginación en el servidor. La tabla presenta el identificador `usuarioId` (y destaca con la etiqueta `Tu reserva` cuando coincide con el `id` del administrador en sesión).
+- **Ausencia de motivo en rechazo o cancelación de reservas:** a diferencia de `PUT /api/solicitudes-permisos/{id}/rechazar`, los endpoints `PUT /api/reservas/{id}/rechazar` y `/cancelar` no reciben cuerpo JSON ni almacenan motivo en el dominio (`ReservasController.cs`, `TransicionReservaService.cs`), por lo que la confirmación administrativa no solicita ni envía un campo `motivo`.
+- **Errores simulados vs. reales:** los códigos `401`, `403`, `404` y `409` se comprobaron tanto contra la API .NET real como en pruebas automatizadas; los escenarios de fallo de red (`TypeError: Failed to fetch`), respuesta `503 Service Unavailable` sanitizada y descarte determinista de respuestas retenidas tras cambio de sesión para `ejecutarConsultaReservasGestion` y `ejecutarTransicionReservaAdmin` se verificaron mediante pruebas automatizadas en `src/features/reservas/reservasService.test.ts`.
+- **Verificación en navegador:** el recorrido de navegador se ejecutó en Google Chrome local en modo headless controlado por CDP contra Vite y la API real; queda pendiente la revisión visual manual interactiva por parte del usuario antes de dar el bloque por `Validado`.
 
 ## 08. Evaluación climática
 
@@ -320,4 +344,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Publicar la rama `feature/frontend-reservations` y abrir su PR; después del merge en `main`, iniciar el bloque 07: administración de reservas (`feature/frontend-reservations-admin`).
+Revisar el Bloque 07: administración de reservas (`feature/frontend-reservations-admin`).
