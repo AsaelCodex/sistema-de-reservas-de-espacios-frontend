@@ -19,7 +19,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | 01 | `feature/frontend-navigation` | Navegación, layout y contratos consolidados | Login integrado | Validado |
 | 02 | `feature/frontend-registration` | Registro, activación y reenvío | 01 y decisión de ruta de activación | Validado |
 | 03 | `feature/frontend-password-recovery` | Recuperación y canje de código | 01 | Validado |
-| 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 | Implementado, pendiente de revisión |
+| 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 | Validado |
 | 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 | Pendiente |
 | 06 | `feature/frontend-reservations` | Crear, consultar y cancelar reservas propias | 05 para el recorrido de permiso concedido | Pendiente |
 | 07 | `feature/frontend-reservations-admin` | Gestión de estados de reservas por administrador | 06 | Pendiente |
@@ -120,7 +120,7 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## 04. Perfil y contraseña propia
 
-**Estado:** Implementado, pendiente de revisión.
+**Estado:** Validado.
 
 - Pantalla `/perfil` con identidad de `GET /api/usuarios/yo`.
 - Cambio: `PUT /api/usuarios/yo/contrasena` con `{ contraseñaActual, contraseñaNueva }`.
