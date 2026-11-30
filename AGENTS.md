@@ -110,6 +110,17 @@ evidencia cuando corresponda.
   (`Confirmada -> Finalizada`) sin cuerpo JSON ni campo `motivo`, estados
   terminales sin acciones, prevención síncrona de doble envío y recarga del
   listado ante conflictos `409` o `404`.
+- Bloque 08 en `feature/frontend-weather`: evaluación climática bajo demanda en
+  `/reservas` (propietario) y `/admin/reservas` (`Administrador`) mediante
+  `GET /api/reservas/{id}/evaluacion-climatica` sin llamadas automáticas por
+  fila ni parámetros de ubicación en cliente, mostrando `reservaId`, `fecha`
+  (`DateOnly` `"YYYY-MM-DD"`), `horaInicio`/`horaFin` (`TimeSpan` con precisión
+  de hasta 7 dígitos), `zonaHoraria`, `ubicacion` (`{ nombre, latitud, longitud }`),
+  `horasEvaluadas` (`{ hora, probabilidadLluvia }`), `probabilidadMaximaLluvia`,
+  `umbralProbabilidadLluvia`, `advertenciaLluvia`, `orientacion` y `mensaje`,
+  tratando `422` como fecha u horario no evaluable y `502`/`503`/`504` con la
+  sanitización global de `5xx`, descartando respuestas obsoletas al cambiar de
+  reserva o sesión y sin modificar el estado de la reserva.
 
 ### Estado histórico documentado del backend (repositorio separado)
 
@@ -290,7 +301,14 @@ no renombrarlos sin un adaptador explícito y comprobado.
     propietario o `Administrador`) y `PUT /api/reservas/{id}/finalizar` (`Confirmada -> Finalizada`,
     solo `Administrador`) se invocan sin cuerpo JSON y devuelven `200` con la proyección de la
     reserva actualizada (`401` sin sesión válida, `403` por rol o condición incumplida, `404` si
-    no existe, `409` si la transición está prohibida o el estado ya cambió).
+    no existe, `409` si la transición está prohibida o el estado ya cambió);
+    `GET /api/reservas/{id}/evaluacion-climatica` (propietario o `Administrador`) devuelve `200`
+    con `{ reservaId, fecha: "YYYY-MM-DD", horaInicio, horaFin, zonaHoraria, ubicacion: { nombre, latitud, longitud }, probabilidadMaximaLluvia, umbralProbabilidadLluvia, advertenciaLluvia, horasEvaluadas: [{ hora, probabilidadLluvia }], orientacion, mensaje }`,
+    `400` ante datos inválidos, `401` sin sesión válida, `403` si otro usuario `Estandar` intenta
+    evaluar una reserva ajena, `404` si la reserva no existe, `422` si la fecha es pasada, el
+    horario ya inició, está fuera del horizonte o la cobertura horaria es incompleta, y
+    `502`/`503`/`504` ante indisponibilidad o error del proveedor climático (conservando la
+    sanitización global de `5xx` en el cliente).
 - **Pendiente de decisión de transporte / backend:**
   - Endpoint de consulta de auditoría (no expuesto en la versión revisada del backend).
 

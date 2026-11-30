@@ -23,7 +23,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 | Validado |
 | 06 | `feature/frontend-reservations` | Crear, consultar y cancelar reservas propias | 05 para el recorrido de permiso concedido | Validado |
 | 07 | `feature/frontend-reservations-admin` | Gestión de estados de reservas por administrador | 06 | Validado |
-| 08 | `feature/frontend-weather` | Evaluación climática de una reserva | 06 | Pendiente |
+| 08 | `feature/frontend-weather` | Evaluación climática de una reserva | 06 | Implementado, pendiente de revisión |
 | 09 | `feature/frontend-documents` | Subida, listado, descarga y eliminación | 01 y extensión del cliente HTTP | Pendiente |
 | 10 | `feature/frontend-notifications` | Bandeja y preferencia de correo | 04, 05 y 07 para eventos reales | Pendiente |
 | 11 | `feature/frontend-users-admin` | Usuarios, roles, estado y acción de recuperación | 01; limitación de RF-CA-13 explícita | Pendiente |
@@ -262,12 +262,34 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## 08. Evaluación climática
 
+**Estado:** Implementado, pendiente de revisión.
+
 - Sección bajo una reserva visible al propietario o al administrador.
 - Consumir `GET /api/reservas/{id}/evaluacion-climatica`; la ubicación y configuración pertenecen al backend, no se envían como selector inventado desde React.
 - Mostrar ubicación, fecha/horario, zona horaria, probabilidades por hora, máximo, umbral y advertencia/orientación devueltos.
 - Tratar 422 como imposibilidad de evaluar esa fecha/horario; 502/503/504 como indisponibilidad de integración con mensaje público seguro. No eludir la sanitización global de 5xx para mostrar el cuerpo del proveedor.
 
 **Aceptación:** un pronóstico real se muestra correctamente y una indisponibilidad no bloquea la consulta ni modifica el estado de la reserva. Ninguna clave de WeatherAPI aparece en variables VITE, navegador o repositorio frontend.
+
+**Verificaciones ejecutadas:**
+- **Pruebas automatizadas (`node --test`), linter y compilación:** `npm test` (62 pruebas aprobadas en 6 suites, incluyendo 3 pruebas nuevas en `src/features/reservas/reservasService.test.ts` para validación en ejecución de la proyección `{ reservaId, fecha, horaInicio, horaFin, zonaHoraria, ubicacion: { nombre, latitud, longitud }, probabilidadMaximaLluvia, umbralProbabilidadLluvia, advertenciaLluvia, horasEvaluadas: [{ hora, probabilidadLluvia }], orientacion, mensaje }` con y sin advertencia de lluvia y conservación de precisión `TimeSpan` de hasta 7 dígitos, clasificación de errores `400`/`401`/`403`/`404`/`422`/red y `502`/`503`/`504` con sanitización global de `5xx`, y descarte de respuestas tardías al cambiar de reserva seleccionada, cerrar el panel o cambiar de sesión), `npm run lint` (0 errores) y `npm run build` (`tsc -b && vite build` exitoso).
+- **Verificación directa contra la API .NET en Docker (`http://localhost:5137`) y contraste con el código fuente del backend (`ReservasController.cs`, `EvaluacionClimaticaService.cs`, `EvaluacionClimatica.cs`, `ResultadoEvaluacionClimatica.cs`, `OpcionesEvaluacionClimatica.cs`, `ClienteWeatherApi.cs`):**
+  1. `GET /api/reservas/{id}/evaluacion-climatica` sin sesión devuelve `401 Unauthorized`.
+  2. Un usuario `Estandar` distinto del propietario recibe `403 Forbidden` (`{ mensaje: "Solo el propietario de la reserva o un Administrador puede consultar su evaluación climática." }`) sin invocar al proveedor climático.
+  3. Un GUID inexistente devuelve `404 Not Found` (`{ mensaje: "La reserva indicada no existe." }`).
+  4. Una reserva de fecha pasada devuelve `422 Unprocessable Entity` (`{ mensaje: "No se puede evaluar una reserva de una fecha pasada." }`), y una reserva a 45 días fuera del horizonte del proveedor devuelve `422 Unprocessable Entity` (`{ mensaje: "La fecha de la reserva está fuera del horizonte de pronóstico disponible." }`).
+  5. Una reserva futura dentro del horizonte con horario `10:15:00.1234567` a `12:45:00.7654321` consultada por su propietario (`Estandar`) y por un `Administrador` devuelve `200 OK` con pronóstico real desde el backend (`ubicacion: { nombre: "ITLA, La Caleta, Santo Domingo Este", latitud: 18.4512, longitud: -69.6626 }`, `zonaHoraria: "America/Santo_Domingo"`, 3 horas completas que intersectan `[10:15, 12:45)`: `10:00:00`, `11:00:00` y `12:00:00`, `umbralProbabilidadLluvia: 60`, `orientacion` y `mensaje`), conservando la reserva en estado `Solicitada` sin modificaciones.
+- **Recorrido automatizado en navegador real (Google Chrome headless vía protocolo CDP contra Vite `http://localhost:5173` y la API .NET `http://localhost:5137`):**
+  1. Al cargar `/reservas` y `/admin/reservas` se emiten `0` peticiones automáticas a `/evaluacion-climatica`.
+  2. En `/reservas`, un doble clic síncrono sobre `Evaluar clima` emite una única petición `GET /api/reservas/{id}/evaluacion-climatica` (`200`), renderiza el panel con los datos reales del contrato (ID de reserva, fecha de calendario, horario con fracciones `TimeSpan` `10:15:00.1234567 - 12:45:00.7654321`, zona horaria `America/Santo_Domingo`, ubicación y coordenadas, probabilidad máxima, umbral `60%`, estado de advertencia, orientación, mensaje público y tabla de 3 horas evaluadas) y mantiene el estado de la reserva en `Solicitada`.
+  3. Al pulsar `Evaluar clima` en otra fila correspondiente a una fecha pasada, desaparece inmediatamente el resultado de la reserva anterior y se presenta la alerta `422` (`no_evaluable`) conservando la sesión activa y el listado de reservas.
+  4. Con sesión de `Administrador` en `/admin/reservas`, pulsar `Evaluar clima` sobre la reserva ajena consulta `GET /api/reservas/{id}/evaluacion-climatica` (`200`) y presenta el pronóstico completo sin alterar el estado de la reserva.
+  5. Foco accesible por teclado sobre las acciones del panel (`Actualizar pronóstico` / `Cerrar evaluación`) y presentación móvil en viewport `375x667` sin desbordamiento horizontal (`scrollWidth = 375 <= innerWidth = 375`).
+
+**Limitaciones conocidas:**
+- **Ubicación única del recinto en el backend vigente:** `OpcionesEvaluacionClimatica` configura una ubicación única para todos los espacios del recinto (`ITLA, La Caleta, Santo Domingo Este`, `18.4512, -69.6626`, `America/Santo_Domingo`) y no recibe parámetros de ubicación desde el cliente.
+- **Sanitización global de errores `5xx` (`502`, `503`, `504`):** por diseño del cliente HTTP (`createHttpApiError`, RD-08), toda respuesta `500–599` descarta el cuerpo devuelto por el servidor y presenta un mensaje público seguro en español sin exponer detalles ni respuestas del proveedor climático.
+- **Verificación real vs. simulada:** el pronóstico real `200 OK` (propietario y `Administrador`), los rechazos `401`, `403`, `404` y los casos `422` (fecha pasada y fecha fuera del horizonte de pronóstico) se verificaron contra la API .NET en ejecución; el caso de `advertenciaLluvia: true` cuando el clima real del día está por debajo del umbral (`29% < 60%`), las respuestas `502`/`503`/`504`, `400`, fallos de red y el descarte determinista de respuestas retenidas al cambiar de reserva o sesión se verificaron mediante pruebas automatizadas en `src/features/reservas/reservasService.test.ts`. Queda pendiente la revisión visual manual interactiva por parte del usuario antes de marcar el bloque como `Validado`.
 
 ## 09. Documentos
 
@@ -344,4 +366,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Publicar el PR del Bloque 07 (`feature/frontend-reservations-admin`) y, después de su merge y actualización de `main`, comenzar el Bloque 08: evaluación climática (`feature/frontend-weather`).
+Revisar el Bloque 08: evaluación climática (`feature/frontend-weather`).
