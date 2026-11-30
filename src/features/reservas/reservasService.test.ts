@@ -9,15 +9,22 @@ import {
 } from '../auth/sessionStore.ts'
 import {
   cancelarReserva,
+  confirmarReserva,
+  consultarReservasGestion,
   consultarReservasPropias,
   crearReserva,
   ejecutarCancelarReserva,
+  ejecutarConsultaReservasGestion,
   ejecutarConsultaReservasPropias,
   ejecutarCrearReserva,
+  ejecutarTransicionReservaAdmin,
+  finalizarReserva,
+  rechazarReserva,
 } from './reservasService.ts'
 import {
   clasificarErrorCancelarReserva,
   clasificarErrorCrearReserva,
+  clasificarErrorTransicionReservaAdmin,
   esEstadoReservaTerminal,
   ESTADOS_RESERVA_CANCELABLES,
   ESTADOS_RESERVA_TERMINALES,
@@ -25,6 +32,8 @@ import {
   formatearHoraCalendario,
   LONGITUD_MAXIMA_ESPACIO_RESERVA,
   normalizarHoraTimeSpan,
+  obtenerAccionesAdminReserva,
+  obtenerEstadoDestinoAccionAdmin,
   parsearSegundosHoraReserva,
   parsearTicksHoraReserva,
   puedeCancelarReservaPropia,
@@ -847,5 +856,366 @@ describe('reservasService y contratos de reservas propias (Bloque 06)', () => {
         })
       )
     }
+  })
+
+  it('define la matriz de acciones administrativas por estado (Solicitada, Confirmada y terminales) y estados destino', () => {
+    assert.deepEqual(obtenerAccionesAdminReserva('Solicitada'), [
+      'confirmar',
+      'rechazar',
+      'cancelar',
+    ])
+    assert.deepEqual(obtenerAccionesAdminReserva('Confirmada'), [
+      'finalizar',
+      'cancelar',
+    ])
+    assert.deepEqual(obtenerAccionesAdminReserva('Rechazada'), [])
+    assert.deepEqual(obtenerAccionesAdminReserva('Cancelada'), [])
+    assert.deepEqual(obtenerAccionesAdminReserva('Finalizada'), [])
+
+    assert.equal(obtenerEstadoDestinoAccionAdmin('confirmar'), 'Confirmada')
+    assert.equal(obtenerEstadoDestinoAccionAdmin('rechazar'), 'Rechazada')
+    assert.equal(obtenerEstadoDestinoAccionAdmin('cancelar'), 'Cancelada')
+    assert.equal(obtenerEstadoDestinoAccionAdmin('finalizar'), 'Finalizada')
+  })
+
+  it('consulta GET /api/reservas para gestión y ejecuta PUT /confirmar, /rechazar, /cancelar y /finalizar sin cuerpo JSON', async () => {
+    await autenticarUsuarioPrueba({
+      id: '99999999-aaaa-bbbb-cccc-dddddddddddd',
+      nombre: 'Carlos Administrador',
+      correo: 'admin@itla.edu.do',
+      rol: 'Administrador',
+      token: 'token-admin-reservas',
+    })
+
+    const calls: Array<{
+      url: string
+      method: string | undefined
+      authHeader: string | undefined
+      body: string | undefined
+    }> = []
+
+    const reservaBase = {
+      id: '77777777-7777-7777-7777-777777777777',
+      usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      espacio: 'AUDITORIO-A',
+      fecha: '2026-12-25T00:00:00',
+      horaInicio: '14:00:00.1234567',
+      horaFin: '16:30:00.7654321',
+      creadaEn: '2026-11-30T22:00:00',
+    }
+
+    const fetchMock: typeof fetch = async (input, init) => {
+      const url = String(input)
+      const headers = (init?.headers ?? {}) as Record<string, string>
+      const body = typeof init?.body === 'string' ? init.body : undefined
+      calls.push({
+        url,
+        method: init?.method,
+        authHeader: headers.Authorization,
+        body,
+      })
+
+      if (url.endsWith('/api/reservas') && init?.method === 'GET') {
+        return jsonResponse(200, [
+          {
+            ...reservaBase,
+            estado: 'Solicitada',
+          },
+        ])
+      }
+
+      if (url.endsWith(`/api/reservas/${reservaBase.id}/confirmar`) && init?.method === 'PUT') {
+        return jsonResponse(200, {
+          ...reservaBase,
+          estado: 'Confirmada',
+        })
+      }
+
+      if (url.endsWith(`/api/reservas/${reservaBase.id}/rechazar`) && init?.method === 'PUT') {
+        return jsonResponse(200, {
+          ...reservaBase,
+          estado: 'Rechazada',
+        })
+      }
+
+      if (url.endsWith(`/api/reservas/${reservaBase.id}/cancelar`) && init?.method === 'PUT') {
+        return jsonResponse(200, {
+          ...reservaBase,
+          estado: 'Cancelada',
+        })
+      }
+
+      if (url.endsWith(`/api/reservas/${reservaBase.id}/finalizar`) && init?.method === 'PUT') {
+        return jsonResponse(200, {
+          ...reservaBase,
+          estado: 'Finalizada',
+        })
+      }
+
+      return jsonResponse(404, { mensaje: 'No encontrado' })
+    }
+
+    const listado = await consultarReservasGestion({
+      config: testConfig,
+      fetchImpl: fetchMock,
+    })
+    assert.equal(listado.length, 1)
+    assert.equal(listado[0]?.espacio, 'AUDITORIO-A')
+    assert.equal(listado[0]?.fecha, '2026-12-25')
+    assert.equal(listado[0]?.horaInicio, '14:00:00.1234567')
+    assert.equal(listado[0]?.horaFin, '16:30:00.7654321')
+    assert.equal(calls[0]?.authHeader, 'Bearer token-admin-reservas')
+
+    const confirmada = await confirmarReserva(reservaBase.id, {
+      config: testConfig,
+      fetchImpl: fetchMock,
+    })
+    assert.equal(confirmada.reserva.estado, 'Confirmada')
+    assert.equal(calls[1]?.method, 'PUT')
+    assert.equal(calls[1]?.body, undefined)
+
+    const rechazada = await rechazarReserva(reservaBase.id, {
+      config: testConfig,
+      fetchImpl: fetchMock,
+    })
+    assert.equal(rechazada.reserva.estado, 'Rechazada')
+    assert.equal(calls[2]?.method, 'PUT')
+    assert.equal(calls[2]?.body, undefined)
+
+    const cancelada = await cancelarReserva(reservaBase.id, {
+      config: testConfig,
+      fetchImpl: fetchMock,
+    })
+    assert.equal(cancelada.reserva.estado, 'Cancelada')
+    assert.equal(calls[3]?.method, 'PUT')
+    assert.equal(calls[3]?.body, undefined)
+
+    const finalizada = await finalizarReserva(reservaBase.id, {
+      config: testConfig,
+      fetchImpl: fetchMock,
+    })
+    assert.equal(finalizada.reserva.estado, 'Finalizada')
+    assert.equal(calls[4]?.method, 'PUT')
+    assert.equal(calls[4]?.body, undefined)
+  })
+
+  it('maneja errores 400, 401, 403, 404, 409, red y 503 en gestión administrativa sin reintentar escrituras', async () => {
+    await autenticarUsuarioPrueba({
+      id: '99999999-aaaa-bbbb-cccc-dddddddddddd',
+      nombre: 'Carlos Administrador',
+      correo: 'admin@itla.edu.do',
+      rol: 'Administrador',
+      token: 'token-admin-err',
+    })
+
+    // 403 en consulta administrativa conserva la sesión activa
+    const consulta403 = await ejecutarConsultaReservasGestion(
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: async () =>
+          jsonResponse(403, {
+            mensaje: 'Se requiere el rol Administrador.',
+          }),
+      }
+    )
+    assert.equal(consulta403?.errorConsulta?.categoria, 'acceso_denegado')
+    assert.equal(getSessionSnapshot().status, 'authenticated')
+
+    // 409 transición prohibida o estado ya cambiado marca requiereActualizarListado = true y no reintenta
+    let intentos409 = 0
+    const transicion409 = await ejecutarTransicionReservaAdmin(
+      '77777777-7777-7777-7777-777777777777',
+      'confirmar',
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: async () => {
+          intentos409 += 1
+          return jsonResponse(409, {
+            mensaje: 'La transición de Rechazada a Confirmada no está permitida.',
+          })
+        },
+      }
+    )
+    assert.equal(intentos409, 1)
+    assert.equal(transicion409?.errorAccion?.categoria, 'conflicto_estado')
+    assert.equal(transicion409?.errorAccion?.requiereActualizarListado, true)
+
+    // 404 reserva inexistente marca requiereActualizarListado = true
+    const transicion404 = await ejecutarTransicionReservaAdmin(
+      '77777777-7777-7777-7777-777777777777',
+      'finalizar',
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: async () =>
+          jsonResponse(404, {
+            mensaje: 'La reserva indicada no existe.',
+          }),
+      }
+    )
+    assert.equal(transicion404?.errorAccion?.categoria, 'reserva_no_encontrada')
+    assert.equal(transicion404?.errorAccion?.requiereActualizarListado, true)
+
+    // 403 en transición conserva la sesión activa
+    const transicion403 = await ejecutarTransicionReservaAdmin(
+      '77777777-7777-7777-7777-777777777777',
+      'rechazar',
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: async () =>
+          jsonResponse(403, {
+            mensaje:
+              'El actor no cumple la condición requerida para la transición de Solicitada a Rechazada.',
+          }),
+      }
+    )
+    assert.equal(transicion403?.errorAccion?.categoria, 'acceso_denegado')
+    assert.equal(getSessionSnapshot().status, 'authenticated')
+
+    // 503 sanitizado sin exponer trazas ni reintentar
+    let intentos503 = 0
+    const transicion503 = await ejecutarTransicionReservaAdmin(
+      '77777777-7777-7777-7777-777777777777',
+      'confirmar',
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: async () => {
+          intentos503 += 1
+          return jsonResponse(503, {
+            mensaje: 'SqlException internal detail /app/ReservaRepository.cs',
+          })
+        },
+      }
+    )
+    assert.equal(intentos503, 1)
+    assert.equal(
+      transicion503?.errorAccion?.categoria,
+      'indisponibilidad_temporal'
+    )
+    assert.ok(!transicion503?.errorAccion?.mensaje.includes('SqlException'))
+
+    // 400 y fallo de red sin reintento
+    const err400 = clasificarErrorTransicionReservaAdmin(
+      await confirmarReserva('id-invalido', {
+        config: testConfig,
+        fetchImpl: async () =>
+          jsonResponse(400, { mensaje: 'Identificador inválido.' }),
+      }).catch((e) => e),
+      'confirmar'
+    )
+    assert.equal(err400.categoria, 'validacion')
+
+    let intentosRed = 0
+    const transicionRed = await ejecutarTransicionReservaAdmin(
+      '77777777-7777-7777-7777-777777777777',
+      'finalizar',
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: async () => {
+          intentosRed += 1
+          throw new TypeError('Failed to fetch')
+        },
+      }
+    )
+    assert.equal(intentosRed, 1)
+    assert.equal(transicionRed?.errorAccion?.categoria, 'conexion')
+
+    // 401 invalida la sesión activa
+    await ejecutarTransicionReservaAdmin(
+      '77777777-7777-7777-7777-777777777777',
+      'confirmar',
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: async () =>
+          jsonResponse(401, { mensaje: 'Sesión inválida o expirada.' }),
+      }
+    )
+    assert.equal(getSessionSnapshot().status, 'anonymous')
+  })
+
+  it('descarta respuestas obsoletas de consulta y transición administrativa tras logout, cambio de usuario o operación más reciente', async () => {
+    await autenticarUsuarioPrueba({
+      id: '99999999-aaaa-bbbb-cccc-111111111111',
+      nombre: 'Admin Uno',
+      correo: 'admin1@itla.edu.do',
+      rol: 'Administrador',
+      token: 'token-admin-1',
+    })
+
+    let resolverConsultaAdminLenta!: (response: Response) => void
+    const promesaConsultaAdminLenta = ejecutarConsultaReservasGestion(
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: () =>
+          new Promise<Response>((resolve) => {
+            resolverConsultaAdminLenta = resolve
+          }),
+      }
+    )
+
+    let resolverTransicionLenta!: (response: Response) => void
+    const promesaTransicionLenta = ejecutarTransicionReservaAdmin(
+      '77777777-7777-7777-7777-777777777777',
+      'confirmar',
+      { sigueActivo: () => true },
+      {
+        config: testConfig,
+        fetchImpl: () =>
+          new Promise<Response>((resolve) => {
+            resolverTransicionLenta = resolve
+          }),
+      }
+    )
+
+    // Cambia a otro usuario mientras las peticiones administrativas siguen en vuelo
+    limpiarSesionEnMemoria()
+    await autenticarUsuarioPrueba({
+      id: '99999999-aaaa-bbbb-cccc-222222222222',
+      nombre: 'Usuario Estándar Dos',
+      correo: 'estandar2@itla.edu.do',
+      rol: 'Estandar',
+      token: 'token-estandar-2',
+    })
+
+    const reservaRespuesta = {
+      id: '77777777-7777-7777-7777-777777777777',
+      usuarioId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      espacio: 'AUDITORIO-A',
+      fecha: '2026-12-25T00:00:00',
+      horaInicio: '14:00:00',
+      horaFin: '16:00:00',
+      estado: 'Confirmada',
+      creadaEn: '2026-11-30T22:00:00Z',
+    }
+
+    resolverConsultaAdminLenta(jsonResponse(200, [reservaRespuesta]))
+    resolverTransicionLenta(jsonResponse(200, reservaRespuesta))
+
+    assert.equal(await promesaConsultaAdminLenta, null)
+    assert.equal(await promesaTransicionLenta, null)
+
+    // En la misma sesión, si sigueActivo() pasa a false por desmontaje o consulta más reciente, se descarta
+    let opActiva = 10
+    let resolverAntigua!: (response: Response) => void
+    const promesaAntigua = ejecutarConsultaReservasGestion(
+      { sigueActivo: () => opActiva === 10 },
+      {
+        config: testConfig,
+        fetchImpl: () =>
+          new Promise<Response>((resolve) => {
+            resolverAntigua = resolve
+          }),
+      }
+    )
+    opActiva = 11
+    resolverAntigua(jsonResponse(200, [reservaRespuesta]))
+    assert.equal(await promesaAntigua, null)
   })
 })

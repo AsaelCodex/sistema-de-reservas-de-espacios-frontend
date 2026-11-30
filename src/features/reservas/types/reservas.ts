@@ -33,6 +33,19 @@ export const ESTADOS_RESERVA_TERMINALES: readonly EstadoReserva[] = [
 ]
 
 /**
+ * Acciones administrativas de transición expuestas por `ReservasController`:
+ * - `PUT /api/reservas/{id}/confirmar` (`Solicitada -> Confirmada`)
+ * - `PUT /api/reservas/{id}/rechazar` (`Solicitada -> Rechazada`)
+ * - `PUT /api/reservas/{id}/cancelar` (`Solicitada | Confirmada -> Cancelada`)
+ * - `PUT /api/reservas/{id}/finalizar` (`Confirmada -> Finalizada`)
+ */
+export type AccionTransicionReservaAdmin =
+  | 'confirmar'
+  | 'rechazar'
+  | 'cancelar'
+  | 'finalizar'
+
+/**
  * Límite máximo de longitud del nombre del espacio verificado en el backend
  * (`EspacioReserva.LongitudMaxima = 200`).
  */
@@ -122,6 +135,38 @@ export function esEstadoReservaTerminal(estado: EstadoReserva): boolean {
 
 export function puedeCancelarReservaPropia(estado: EstadoReserva): boolean {
   return estado === 'Solicitada' || estado === 'Confirmada'
+}
+
+/**
+ * Devuelve las acciones administrativas disponibles para una reserva según su
+ * estado actual (docs/maquina-de-estados.md). La interfaz solo presenta las
+ * opciones pertinentes; el backend evalúa la decisión definitiva en cada petición (RD-04, RD-06).
+ */
+export function obtenerAccionesAdminReserva(
+  estado: EstadoReserva
+): readonly AccionTransicionReservaAdmin[] {
+  if (estado === 'Solicitada') {
+    return ['confirmar', 'rechazar', 'cancelar']
+  }
+  if (estado === 'Confirmada') {
+    return ['finalizar', 'cancelar']
+  }
+  return []
+}
+
+export function obtenerEstadoDestinoAccionAdmin(
+  accion: AccionTransicionReservaAdmin
+): EstadoReserva {
+  switch (accion) {
+    case 'confirmar':
+      return 'Confirmada'
+    case 'rechazar':
+      return 'Rechazada'
+    case 'cancelar':
+      return 'Cancelada'
+    case 'finalizar':
+      return 'Finalizada'
+  }
 }
 
 /**
@@ -710,6 +755,120 @@ export function clasificarErrorCancelarReserva(
     categoria: 'servidor',
     titulo: 'No se pudo cancelar la reserva',
     mensaje: 'Ocurrió un error inesperado al cancelar la reserva.',
+    fieldErrors: {},
+    ofrecerSolicitarPermiso: false,
+    requiereActualizarListado: false,
+  }
+}
+
+const VERBO_ACCION_ADMIN_RESERVA: Record<
+  AccionTransicionReservaAdmin,
+  string
+> = {
+  confirmar: 'confirmar',
+  rechazar: 'rechazar',
+  cancelar: 'cancelar',
+  finalizar: 'finalizar',
+}
+
+export function clasificarErrorTransicionReservaAdmin(
+  error: unknown,
+  accion: AccionTransicionReservaAdmin
+): ErrorReservasClasificado {
+  const verbo = VERBO_ACCION_ADMIN_RESERVA[accion]
+
+  if (error instanceof ApiError) {
+    if (error.kind === 'unauthorized') {
+      return {
+        categoria: 'sesion_expirada',
+        titulo: 'Sesión expirada',
+        mensaje: error.message,
+        fieldErrors: {},
+        ofrecerSolicitarPermiso: false,
+        requiereActualizarListado: false,
+      }
+    }
+
+    if (error.kind === 'forbidden') {
+      return {
+        categoria: 'acceso_denegado',
+        titulo: `No tienes autorización para ${verbo} esta reserva`,
+        mensaje: error.message,
+        fieldErrors: error.fieldErrors,
+        ofrecerSolicitarPermiso: false,
+        requiereActualizarListado: false,
+      }
+    }
+
+    if (error.kind === 'not_found') {
+      return {
+        categoria: 'reserva_no_encontrada',
+        titulo: 'Reserva no encontrada',
+        mensaje: error.message,
+        fieldErrors: error.fieldErrors,
+        ofrecerSolicitarPermiso: false,
+        requiereActualizarListado: true,
+      }
+    }
+
+    if (error.kind === 'conflict') {
+      return {
+        categoria: 'conflicto_estado',
+        titulo: 'Transición no permitida o estado ya modificado',
+        mensaje: error.message,
+        fieldErrors: error.fieldErrors,
+        ofrecerSolicitarPermiso: false,
+        requiereActualizarListado: true,
+      }
+    }
+
+    if (error.kind === 'validation') {
+      return {
+        categoria: 'validacion',
+        titulo: `No se pudo ${verbo} la reserva`,
+        mensaje: error.message,
+        fieldErrors: error.fieldErrors,
+        ofrecerSolicitarPermiso: false,
+        requiereActualizarListado: false,
+      }
+    }
+
+    if (error.kind === 'service_unavailable') {
+      return {
+        categoria: 'indisponibilidad_temporal',
+        titulo: 'Servicio temporalmente ocupado',
+        mensaje: error.message,
+        fieldErrors: {},
+        ofrecerSolicitarPermiso: false,
+        requiereActualizarListado: false,
+      }
+    }
+
+    if (error.kind === 'network') {
+      return {
+        categoria: 'conexion',
+        titulo: 'Error de conexión',
+        mensaje: error.message,
+        fieldErrors: {},
+        ofrecerSolicitarPermiso: false,
+        requiereActualizarListado: false,
+      }
+    }
+
+    return {
+      categoria: 'servidor',
+      titulo: `No se pudo ${verbo} la reserva`,
+      mensaje: error.message,
+      fieldErrors: {},
+      ofrecerSolicitarPermiso: false,
+      requiereActualizarListado: false,
+    }
+  }
+
+  return {
+    categoria: 'servidor',
+    titulo: `No se pudo ${verbo} la reserva`,
+    mensaje: `Ocurrió un error inesperado al ${verbo} la reserva.`,
     fieldErrors: {},
     ofrecerSolicitarPermiso: false,
     requiereActualizarListado: false,
