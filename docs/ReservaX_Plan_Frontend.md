@@ -18,7 +18,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 |---|---|---|---|---|
 | 01 | `feature/frontend-navigation` | Navegación, layout y contratos consolidados | Login integrado | Validado |
 | 02 | `feature/frontend-registration` | Registro, activación y reenvío | 01 y decisión de ruta de activación | Validado |
-| 03 | `feature/frontend-password-recovery` | Recuperación y canje de código | 01 | Pendiente |
+| 03 | `feature/frontend-password-recovery` | Recuperación y canje de código | 01 | Validado |
 | 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 | Pendiente |
 | 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 | Pendiente |
 | 06 | `feature/frontend-reservations` | Crear, consultar y cancelar reservas propias | 05 para el recorrido de permiso concedido | Pendiente |
@@ -89,13 +89,34 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## 03. Recuperación de contraseña
 
+**Estado:** Validado.
+
 - Pantallas `/recuperar-contrasena` y `/restablecer-contrasena`.
-- Solicitud: `POST /api/recuperacion-contrasena` con `{ correo }`.
-- Canje: `POST /api/recuperacion-contrasena/cambio` con `{ correo, codigo, contrasenaNueva }`.
+- Solicitud: `POST /api/recuperacion-contrasena` con `{ correo }` (`auth: false`).
+- Canje: `POST /api/recuperacion-contrasena/cambio` con `{ correo, codigo, contrasenaNueva }` (`auth: false`).
 - Respetar la clave `contrasenaNueva` sin ñ: es distinta de las claves utilizadas en login y cambio de contraseña propia.
 - Mantener respuesta pública neutral sobre la existencia del correo; no revelar cuentas mediante mensajes propios.
 
 **Aceptación:** el código válido cambia la contraseña; la anterior deja de funcionar; código vencido o usado se rechaza; una sesión anterior recibe 401. Validar el correo mediante buzón de prueba o mecanismo autorizado de backend, sin exponer códigos en evidencias.
+
+**Verificaciones ejecutadas:**
+- **Pruebas automatizadas (`node --test`), linter y compilación:** `npm test` (37 pruebas aprobadas en 4 suites, incluyendo 4 pruebas nuevas de solicitud neutral, payload exacto con `contrasenaNueva` sin `ñ` y conservación de ceros iniciales en `codigo`, clasificación de errores de código inválido/vencido/reutilizado/agotado/validación/red y protección ante respuestas tardías), `npm run lint` (0 errores) y `npm run build` (`tsc -b && vite build` exitoso).
+- **Recorrido real ejecutado en navegador (Chrome) contra la API .NET en Docker (`http://localhost:5137` a través del proxy de Vite en `http://localhost:5173`) usando una cuenta de prueba propia:**
+  1. Enlace `¿Olvidaste tu contraseña?` en `/login` navega a `/recuperar-contrasena`.
+  2. Solicitud para correo no registrado y correo registrado (`POST /api/recuperacion-contrasena`, `200`, `auth: false`): devuelve el mismo mensaje público neutral y ofrece acceso a `/restablecer-contrasena`.
+  3. Obtención del código de 6 dígitos desde el correo `.eml` generado para la cuenta de prueba (sin exponer credenciales ni códigos en logs, URL o almacenamiento web).
+  4. Validación local de confirmación de contraseña en `/restablecer-contrasena` sin enviar el campo de confirmación a la API.
+  5. Código inválido (`400`) rechazado con mensaje controlado (`codigo_invalido`).
+  6. Código válido (`POST /api/recuperacion-contrasena/cambio`, `200`, `auth: false`, payload `{ correo, codigo, contrasenaNueva }` sin `ñ`): restablece la contraseña, limpia los campos sensibles, ofrece volver a `/login` y no inicia sesión automáticamente.
+  7. Una sesión emitida antes del restablecimiento recibe `401` al consultar `GET /api/usuarios/yo` (RF-CA-12).
+  8. Código reutilizado (`400`) rechazado con mensaje controlado (`codigo_reutilizado`).
+  9. Login con la contraseña anterior rechazado (`401`) y login con la contraseña nueva aceptado (`201` → `/`).
+  10. Bloqueo síncrono de doble envío, navegación durante petición en curso sin alterar la vista destino, navegación por teclado (labels y foco) y vista móvil (`375x667`) sin desbordamiento horizontal en `/recuperar-contrasena` y `/restablecer-contrasena`.
+
+**Limitaciones conocidas:**
+- **Código vencido por tiempo en el recorrido E2E:** no se verificó esperando los 30 minutos de vigencia real ni manipulando el reloj/base de datos del contenedor backend desde el frontend (la regla de vencimiento está probada en el backend y el tratamiento del `400` con categoría `codigo_vencido` está cubierto en las pruebas automatizadas del frontend).
+- **Cancelación en cliente vs. estado en servidor:** ignorar una respuesta tardía cuando el usuario abandona `/recuperar-contrasena` o `/restablecer-contrasena` evita modificar o navegar desde la pantalla nueva en el navegador, pero no revierte la operación que el servidor ya haya completado.
+- **Entrega de correos en entorno local:** sin SMTP configurado, el backend escribe archivos `.eml` en `/app/correo-salida`; que el correo quede encolado o escrito en disco no demuestra entrega en un buzón externo.
 
 ## 04. Perfil y contraseña propia
 
@@ -226,4 +247,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Publicar la rama `feature/frontend-registration` y abrir su PR; después de fusionarlo en `main`, actualizar `main` e iniciar el bloque 03 (`feature/frontend-password-recovery`).
+Publicar la rama `feature/frontend-password-recovery` y abrir su PR; después del merge en `main`, iniciar el bloque 04: perfil y contraseña propia (`feature/frontend-profile`).

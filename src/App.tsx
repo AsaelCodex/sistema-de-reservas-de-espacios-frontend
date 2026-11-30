@@ -15,7 +15,9 @@ import { useAuth } from './features/auth/AuthContext.ts'
 import { ActivationView } from './features/auth/components/ActivationView.tsx'
 import { HomeView } from './features/auth/components/HomeView.tsx'
 import { LoginView } from './features/auth/components/LoginView.tsx'
+import { RecoverPasswordView } from './features/auth/components/RecoverPasswordView.tsx'
 import { RegisterView } from './features/auth/components/RegisterView.tsx'
+import { ResetPasswordView } from './features/auth/components/ResetPasswordView.tsx'
 
 function App() {
   const { status, usuario } = useAuth()
@@ -71,6 +73,14 @@ function App() {
 
   if (rutaEfectiva === '/activar') {
     return <ActivationView search={search} />
+  }
+
+  if (rutaEfectiva === '/recuperar-contrasena') {
+    return <RecoverPasswordView />
+  }
+
+  if (rutaEfectiva === '/restablecer-contrasena') {
+    return <ResetPasswordView />
   }
 
   if (definicion && definicion.acceso === 'publica' && definicion.path !== '/login') {
