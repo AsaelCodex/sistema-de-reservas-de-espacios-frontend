@@ -46,6 +46,7 @@ export interface EstadoSesion {
   readonly vencimiento: string | null
   readonly motivoInvalidez: MotivoInvalidezSesion
   readonly avisoCierre: string | null
+  readonly confirmacionLogin: string | null
 }
 
 export interface ResultadoCierreSesion {
@@ -166,6 +167,41 @@ export interface ErrorRestablecimientoContrasenaClasificado {
   readonly titulo: string
   readonly mensaje: string
   readonly fieldErrors: Record<string, string[]>
+}
+
+/**
+ * Cuerpo comprobado de PUT /api/usuarios/yo/contrasena (RF-CA-22, RF-CA-14, RF-CA-12).
+ * Respeta ambas claves CON `ñ`: `{ contraseñaActual, contraseñaNueva }`.
+ * No se recorta ni transforma ninguna contraseña, y no se envía campo de confirmación.
+ */
+export interface CambiarContrasenaPropiaRequest {
+  readonly contraseñaActual: string
+  readonly contraseñaNueva: string
+}
+
+export type CategoriaErrorCambioContrasenaPropia =
+  | 'contrasena_actual_incorrecta'
+  | 'validacion'
+  | 'sesion_expirada'
+  | 'conexion'
+  | 'servidor'
+
+export interface ErrorCambioContrasenaPropiaClasificado {
+  readonly categoria: CategoriaErrorCambioContrasenaPropia
+  readonly titulo: string
+  readonly mensaje: string
+  readonly fieldErrors: Record<string, string[]>
+}
+
+export type CategoriaErrorConsultaIdentidad =
+  | 'sesion_expirada'
+  | 'conexion'
+  | 'servidor'
+
+export interface ErrorConsultaIdentidadClasificado {
+  readonly categoria: CategoriaErrorConsultaIdentidad
+  readonly titulo: string
+  readonly mensaje: string
 }
 
 const ISO_8601_WITH_TZ_REGEX =
@@ -650,5 +686,120 @@ export function clasificarErrorRestablecimientoContrasena(
     titulo: 'No se pudo restablecer la contraseña',
     mensaje: 'Ocurrió un error al procesar el restablecimiento de contraseña.',
     fieldErrors: {},
+  }
+}
+
+export function clasificarErrorCambioContrasenaPropia(
+  error: unknown
+): ErrorCambioContrasenaPropiaClasificado {
+  if (error instanceof ApiError) {
+    if (error.kind === 'unauthorized') {
+      return {
+        categoria: 'sesion_expirada',
+        titulo: 'Sesión expirada',
+        mensaje: error.message,
+        fieldErrors: {},
+      }
+    }
+
+    if (error.kind === 'network' || error.kind === 'service_unavailable') {
+      return {
+        categoria: 'conexion',
+        titulo: 'Error de conexión',
+        mensaje: error.message,
+        fieldErrors: {},
+      }
+    }
+
+    if (
+      error.kind === 'validation' ||
+      error.kind === 'invalid_credentials' ||
+      error.kind === 'forbidden' ||
+      error.kind === 'conflict'
+    ) {
+      const normalized = error.message.toLowerCase()
+      const fieldErrorKeys = Object.keys(error.fieldErrors).map((k) => k.toLowerCase())
+      const hasCurrentPasswordFieldError = fieldErrorKeys.some(
+        (k) =>
+          k === 'contraseñaactual' ||
+          k === 'contrasenaactual' ||
+          k === 'currentpassword'
+      )
+
+      if (
+        (normalized.includes('actual') &&
+          (normalized.includes('incorrect') ||
+            normalized.includes('no es correct') ||
+            normalized.includes('no coincide') ||
+            normalized.includes('inválid') ||
+            normalized.includes('invalid') ||
+            normalized.includes('no es válida') ||
+            normalized.includes('no es valida'))) ||
+        (hasCurrentPasswordFieldError &&
+          (normalized.includes('incorrect') || normalized.includes('no es correct')))
+      ) {
+        return {
+          categoria: 'contrasena_actual_incorrecta',
+          titulo: 'Contraseña actual incorrecta',
+          mensaje: error.message,
+          fieldErrors: error.fieldErrors,
+        }
+      }
+
+      return {
+        categoria: 'validacion',
+        titulo: 'No se pudo cambiar la contraseña',
+        mensaje: error.message,
+        fieldErrors: error.fieldErrors,
+      }
+    }
+
+    return {
+      categoria: 'servidor',
+      titulo: 'No se pudo cambiar la contraseña',
+      mensaje: error.message,
+      fieldErrors: {},
+    }
+  }
+
+  return {
+    categoria: 'servidor',
+    titulo: 'No se pudo cambiar la contraseña',
+    mensaje: 'Ocurrió un error al procesar el cambio de contraseña.',
+    fieldErrors: {},
+  }
+}
+
+export function clasificarErrorConsultaIdentidad(
+  error: unknown
+): ErrorConsultaIdentidadClasificado {
+  if (error instanceof ApiError) {
+    if (error.kind === 'unauthorized') {
+      return {
+        categoria: 'sesion_expirada',
+        titulo: 'Sesión expirada',
+        mensaje: error.message,
+      }
+    }
+
+    if (error.kind === 'network' || error.kind === 'service_unavailable') {
+      return {
+        categoria: 'conexion',
+        titulo: 'Error de conexión',
+        mensaje: error.message,
+      }
+    }
+
+    return {
+      categoria: 'servidor',
+      titulo: 'No se pudo actualizar la identidad',
+      mensaje: error.message,
+    }
+  }
+
+  return {
+    categoria: 'servidor',
+    titulo: 'No se pudo actualizar la identidad',
+    mensaje: 'La respuesta del servidor no permitió actualizar los datos del perfil.',
   }
 }

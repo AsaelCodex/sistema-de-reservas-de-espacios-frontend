@@ -1,6 +1,7 @@
 import { createElement, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { AuthContext, type AuthContextValue } from './AuthContext.ts'
 import {
+  cambiarContrasenaPropia,
   cerrarSesion,
   consultarUsuarioActual,
   establecerSesion,
@@ -35,6 +36,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       iniciarSesion,
       establecerSesion,
       consultarUsuarioActual,
+      cambiarContrasenaPropia,
       cerrarSesion,
       limpiarSesionEnMemoria,
     }),

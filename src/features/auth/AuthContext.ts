@@ -1,9 +1,11 @@
 import { createContext, useContext } from 'react'
 import type { SessionOperationOptions } from './sessionStore.ts'
 import type {
+  CambiarContrasenaPropiaRequest,
   EstadoSesion,
   IniciarSesionRequest,
   ResultadoCierreSesion,
+  ResultadoOperacionPublica,
   UsuarioAutenticado,
 } from './types/auth.ts'
 
@@ -20,6 +22,10 @@ export interface AuthContextValue extends EstadoSesion {
   readonly consultarUsuarioActual: (
     options?: SessionOperationOptions
   ) => Promise<UsuarioAutenticado>
+  readonly cambiarContrasenaPropia: (
+    datos: CambiarContrasenaPropiaRequest,
+    options?: SessionOperationOptions
+  ) => Promise<ResultadoOperacionPublica>
   readonly cerrarSesion: (
     options?: SessionOperationOptions
   ) => Promise<ResultadoCierreSesion>

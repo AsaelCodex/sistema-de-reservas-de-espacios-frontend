@@ -8,7 +8,10 @@ import { useAuth } from './AuthContext.ts'
 import { AuthProvider } from './AuthProvider.ts'
 import {
   activarCuentaConToken,
+  cambiarContrasenaPropia,
   cerrarSesion,
+  consultarUsuarioActual,
+  ejecutarCambioContrasenaPropia,
   ejecutarCanjeTokenActivacion,
   ejecutarRestablecimientoContrasena,
   ejecutarSolicitudRecuperacionContrasena,
@@ -24,6 +27,8 @@ import {
 } from './sessionStore.ts'
 import {
   clasificarErrorActivacion,
+  clasificarErrorCambioContrasenaPropia,
+  clasificarErrorConsultaIdentidad,
   clasificarErrorLogin,
   clasificarErrorReenvioActivacion,
   clasificarErrorRegistro,
@@ -1463,5 +1468,369 @@ describe('Gestión de sesión en memoria y AuthProvider', () => {
     assert.equal(resRestablecimientoTardio, null)
     assert.equal(getSessionToken(), null)
     assert.equal(getSessionSnapshot().status, 'anonymous')
+  })
+
+  it('cambiarContrasenaPropia envía PUT /api/usuarios/yo/contrasena autenticado con { contraseñaActual, contraseñaNueva } (ambas claves con ñ), sin recortar contraseñas, limpia la sesión local, registra confirmación para /login y no invoca DELETE /api/sesiones', async () => {
+    await establecerSesion(
+      { token: 'token-perfil-activo', vencimiento: '2026-11-30T22:00:00Z' },
+      {
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({
+              id: 'u-perfil-1',
+              nombre: 'Carlos Mendoza',
+              correo: 'carlos@itla.edu.do',
+              rol: 'Estandar',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          ),
+      }
+    )
+
+    const calls: Array<{
+      url: string
+      method: string
+      headers: Record<string, string>
+      body: string | undefined
+    }> = []
+
+    const actualSinRecortar = '  ClaveActual123  '
+    const nuevaSinRecortar = '  ClaveNueva456  '
+
+    const resultado = await cambiarContrasenaPropia(
+      {
+        contraseñaActual: actualSinRecortar,
+        contraseñaNueva: nuevaSinRecortar,
+      },
+      {
+        fetchImpl: async (input, init) => {
+          calls.push({
+            url: String(input),
+            method: init?.method ?? 'GET',
+            headers: (init?.headers ?? {}) as Record<string, string>,
+            body: typeof init?.body === 'string' ? init.body : undefined,
+          })
+          return new Response(
+            JSON.stringify({ mensaje: 'La contraseña fue actualizada.' }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        },
+      }
+    )
+
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0]?.url, '/api/usuarios/yo/contrasena')
+    assert.equal(calls[0]?.method, 'PUT')
+    assert.equal(calls[0]?.headers.Authorization, 'Bearer token-perfil-activo')
+
+    const parsedPayload = JSON.parse(calls[0]?.body ?? '{}') as Record<string, unknown>
+    assert.deepEqual(Object.keys(parsedPayload).sort(), [
+      'contraseñaActual',
+      'contraseñaNueva',
+    ])
+    assert.equal('contrasenaActual' in parsedPayload, false)
+    assert.equal('contrasenaNueva' in parsedPayload, false)
+    assert.equal('confirmacionContraseña' in parsedPayload, false)
+    assert.equal(parsedPayload.contraseñaActual, actualSinRecortar)
+    assert.equal(parsedPayload.contraseñaNueva, nuevaSinRecortar)
+
+    assert.equal(resultado.mensaje, 'La contraseña fue actualizada.')
+    assert.equal(getSessionToken(), null)
+    assert.equal(getSessionSnapshot().status, 'anonymous')
+    assert.equal(getSessionSnapshot().usuario, null)
+    assert.equal(
+      getSessionSnapshot().confirmacionLogin,
+      'La contraseña fue actualizada.'
+    )
+    assert.equal(
+      resolverRutaAcceso('/perfil', getSessionSnapshot().status).redirigirA,
+      '/login'
+    )
+  })
+
+  it('cambiarContrasenaPropia conserva la sesión activa ante contraseña actual incorrecta o validación 400 e invalida centralizadamente ante 401', async () => {
+    await establecerSesion(
+      { token: 'token-perfil-error', vencimiento: '2026-11-30T22:00:00Z' },
+      {
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({
+              id: 'u-perfil-2',
+              nombre: 'María Santos',
+              correo: 'maria@itla.edu.do',
+              rol: 'Estandar',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          ),
+      }
+    )
+
+    // 1. Contraseña actual incorrecta (400) -> conserva sesión y clasifica error
+    await assert.rejects(
+      () =>
+        cambiarContrasenaPropia(
+          {
+            contraseñaActual: 'Incorrecta123',
+            contraseñaNueva: 'NuevaValida456',
+          },
+          {
+            fetchImpl: async () =>
+              new Response(
+                JSON.stringify({
+                  mensaje: 'La contraseña actual no es correcta.',
+                }),
+                { status: 400, headers: { 'content-type': 'application/json' } }
+              ),
+          }
+        ),
+      (error: unknown) => {
+        const clasificado = clasificarErrorCambioContrasenaPropia(error)
+        assert.equal(clasificado.categoria, 'contrasena_actual_incorrecta')
+        assert.equal(clasificado.mensaje, 'La contraseña actual no es correcta.')
+        return true
+      }
+    )
+
+    assert.equal(getSessionToken(), 'token-perfil-error')
+    assert.equal(getSessionSnapshot().status, 'authenticated')
+    assert.equal(getSessionSnapshot().usuario?.nombre, 'María Santos')
+
+    // 2. Incumplimiento de política o contraseña igual a la anterior (400) -> conserva sesión
+    await assert.rejects(
+      () =>
+        cambiarContrasenaPropia(
+          {
+            contraseñaActual: 'ActualValida123',
+            contraseñaNueva: 'corta',
+          },
+          {
+            fetchImpl: async () =>
+              new Response(
+                JSON.stringify({
+                  mensaje:
+                    'La contraseña debe tener al menos 8 caracteres e incluir letras y números.',
+                }),
+                { status: 400, headers: { 'content-type': 'application/json' } }
+              ),
+          }
+        ),
+      (error: unknown) => {
+        const clasificado = clasificarErrorCambioContrasenaPropia(error)
+        assert.equal(clasificado.categoria, 'validacion')
+        assert.ok(clasificado.mensaje.includes('8 caracteres'))
+        return true
+      }
+    )
+
+    assert.equal(getSessionToken(), 'token-perfil-error')
+    assert.equal(getSessionSnapshot().status, 'authenticated')
+
+    // 3. Respuesta 401 -> invalidación centralizada
+    await assert.rejects(
+      () =>
+        cambiarContrasenaPropia(
+          {
+            contraseñaActual: 'ActualValida123',
+            contraseñaNueva: 'NuevaValida456',
+          },
+          {
+            fetchImpl: async () =>
+              new Response(
+                JSON.stringify({ mensaje: 'Sesión no válida.' }),
+                { status: 401, headers: { 'content-type': 'application/json' } }
+              ),
+          }
+        ),
+      (error: unknown) => {
+        const clasificado = clasificarErrorCambioContrasenaPropia(error)
+        assert.equal(clasificado.categoria, 'sesion_expirada')
+        return true
+      }
+    )
+
+    assert.equal(getSessionToken(), null)
+    assert.equal(getSessionSnapshot().status, 'anonymous')
+    assert.equal(getSessionSnapshot().motivoInvalidez, 'sesion_expirada')
+  })
+
+  it('si el usuario abandona /perfil mientras responde el cambio de contraseña, el éxito todavía invalida su sesión local correspondiente', async () => {
+    await establecerSesion(
+      { token: 'token-abandona-perfil', vencimiento: '2026-11-30T22:00:00Z' },
+      {
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({
+              id: 'u-abandona-1',
+              nombre: 'Pedro abandona perfil',
+              correo: 'pedro@itla.edu.do',
+              rol: 'Estandar',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          ),
+      }
+    )
+
+    let vistaPerfilMontada = true
+    let resolverCambio!: (res: Response) => void
+    const promesaCambio = new Promise<Response>((resolve) => {
+      resolverCambio = resolve
+    })
+
+    const cambioEnVuelo = ejecutarCambioContrasenaPropia(
+      {
+        contraseñaActual: 'ClaveActual123',
+        contraseñaNueva: 'ClaveNueva456',
+      },
+      {
+        sigueActivo: () => vistaPerfilMontada,
+      },
+      {
+        fetchImpl: async () => promesaCambio,
+      }
+    )
+
+    // El usuario navega de /perfil a / antes de que el servidor termine de responder
+    vistaPerfilMontada = false
+
+    // El servidor completa el cambio e invalida todas las sesiones del usuario
+    resolverCambio(
+      new Response(
+        JSON.stringify({ mensaje: 'La contraseña fue actualizada.' }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    )
+
+    const resultadoVista = await cambioEnVuelo
+    // La vista desmontada no intenta actualizar estado local propio
+    assert.equal(resultadoVista, null)
+    // Pero la sesión local correspondiente sí fue invalidada y redirige a /login con confirmación
+    assert.equal(getSessionToken(), null)
+    assert.equal(getSessionSnapshot().status, 'anonymous')
+    assert.equal(
+      getSessionSnapshot().confirmacionLogin,
+      'La contraseña fue actualizada.'
+    )
+    assert.equal(
+      resolverRutaAcceso('/', getSessionSnapshot().status).redirigirA,
+      '/login'
+    )
+  })
+
+  it('una respuesta tardía de cambio de contraseña o de consultarUsuarioActual tras logout y nuevo login no borra, sobrescribe ni redirige la sesión nueva', async () => {
+    await establecerSesion(
+      { token: 'token-sesion-1', vencimiento: '2026-11-30T22:00:00Z' },
+      {
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({
+              id: 'u-sesion-1',
+              nombre: 'Usuario Sesión 1',
+              correo: 'sesion1@itla.edu.do',
+              rol: 'Estandar',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          ),
+      }
+    )
+
+    let resolverCambioLento!: (res: Response) => void
+    const promesaCambioLento = new Promise<Response>((resolve) => {
+      resolverCambioLento = resolve
+    })
+
+    let resolverConsultaLenta!: (res: Response) => void
+    const promesaConsultaLenta = new Promise<Response>((resolve) => {
+      resolverConsultaLenta = resolve
+    })
+
+    // 1. Se lanzan un cambio de contraseña lento y una actualización de identidad lenta en la sesión 1
+    const cambioLento = ejecutarCambioContrasenaPropia(
+      {
+        contraseñaActual: 'ClaveAntigua123',
+        contraseñaNueva: 'ClaveNueva456',
+      },
+      { sigueActivo: () => true },
+      { fetchImpl: async () => promesaCambioLento }
+    )
+
+    const consultaLenta = consultarUsuarioActual({
+      fetchImpl: async () => promesaConsultaLenta,
+    })
+
+    // 2. El usuario cierra la sesión 1 e inicia una sesión 2 nueva
+    await cerrarSesion({
+      fetchImpl: async () => new Response(null, { status: 204 }),
+    })
+
+    await iniciarSesion(
+      { correo: 'sesion2@itla.edu.do', contraseña: 'PasswordSesion2' },
+      {
+        fetchImpl: async (input) => {
+          if (String(input) === '/api/sesiones') {
+            return new Response(
+              JSON.stringify({
+                token: 'token-sesion-2',
+                vencimiento: '2026-11-30T23:00:00Z',
+              }),
+              { status: 201, headers: { 'content-type': 'application/json' } }
+            )
+          }
+          return new Response(
+            JSON.stringify({
+              id: 'u-sesion-2',
+              nombre: 'Usuario Sesión 2',
+              correo: 'sesion2@itla.edu.do',
+              rol: 'Administrador',
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        },
+      }
+    )
+
+    assert.equal(getSessionToken(), 'token-sesion-2')
+    assert.equal(getSessionSnapshot().status, 'authenticated')
+    assert.equal(getSessionSnapshot().usuario?.nombre, 'Usuario Sesión 2')
+
+    // 3. Responden tardíamente el cambio de contraseña y la consulta de identidad de la sesión 1
+    resolverCambioLento(
+      new Response(
+        JSON.stringify({ mensaje: 'La contraseña fue actualizada.' }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    )
+
+    resolverConsultaLenta(
+      new Response(
+        JSON.stringify({
+          id: 'u-sesion-1',
+          nombre: 'Usuario Sesión 1 Tardío',
+          correo: 'sesion1@itla.edu.do',
+          rol: 'Estandar',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    )
+
+    await cambioLento
+    await assert.rejects(() => consultaLenta, (error: unknown) => {
+      assert.equal(
+        clasificarErrorConsultaIdentidad(error).categoria,
+        'servidor'
+      )
+      return true
+    })
+
+    // La sesión 2 permanece intacta, autenticada, sin redirección y con la identidad de la sesión 2
+    assert.equal(getSessionToken(), 'token-sesion-2')
+    assert.equal(getSessionSnapshot().status, 'authenticated')
+    assert.equal(getSessionSnapshot().usuario?.id, 'u-sesion-2')
+    assert.equal(getSessionSnapshot().usuario?.nombre, 'Usuario Sesión 2')
+    assert.equal(getSessionSnapshot().confirmacionLogin, null)
+    assert.equal(
+      resolverRutaAcceso('/perfil', getSessionSnapshot().status, getSessionSnapshot().usuario)
+        .redirigirA,
+      null
+    )
   })
 })

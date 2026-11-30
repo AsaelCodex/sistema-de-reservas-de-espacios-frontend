@@ -26,7 +26,7 @@ function obtenerErrorCampo(
 }
 
 export function LoginView() {
-  const { iniciarSesion, motivoInvalidez, avisoCierre } = useAuth()
+  const { iniciarSesion, motivoInvalidez, avisoCierre, confirmacionLogin } = useAuth()
 
   const [correo, setCorreo] = useState('')
   const [contraseña, setContraseña] = useState('')
@@ -103,7 +103,18 @@ export function LoginView() {
           </div>
         )}
 
-        {motivoInvalidez === 'sesion_expirada' && !errorLogin && (
+        {confirmacionLogin && !errorLogin && (
+          <div
+            className="alert alert-success"
+            role="status"
+            data-alert-type="confirmacion_cambio_contrasena"
+          >
+            <strong>Contraseña actualizada:</strong> {confirmacionLogin} Todas las
+            sesiones anteriores fueron cerradas; inicia sesión con tu nueva contraseña.
+          </div>
+        )}
+
+        {motivoInvalidez === 'sesion_expirada' && !errorLogin && !confirmacionLogin && (
           <div
             className="alert alert-warning"
             role="alert"
