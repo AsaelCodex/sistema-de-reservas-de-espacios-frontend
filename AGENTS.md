@@ -71,6 +71,13 @@ evidencia cuando corresponda.
   (`POST /api/recuperacion-contrasena` con `{ correo }` y respuesta neutral)
   y canje (`POST /api/recuperacion-contrasena/cambio` con
   `{ correo, codigo, contrasenaNueva }` sin `ñ`).
+- Bloque 04 en `feature/frontend-profile`: pantalla protegida `/perfil`
+  (muestra `nombre`, `correo` y `rol` de `GET /api/usuarios/yo` y permite
+  refrescar la identidad desde la API sin editar nombre ni correo) y cambio
+  de contraseña propia (`PUT /api/usuarios/yo/contrasena` autenticado con
+  `{ contraseñaActual, contraseñaNueva }` con `ñ`, invalidando la sesión
+  local correspondiente tras el éxito sin invocar `DELETE /api/sesiones` y
+  mostrando confirmación en `/login`).
 
 ### Estado histórico documentado del backend (repositorio separado)
 
