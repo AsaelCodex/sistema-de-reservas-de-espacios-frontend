@@ -20,7 +20,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | 02 | `feature/frontend-registration` | Registro, activación y reenvío | 01 y decisión de ruta de activación | Validado |
 | 03 | `feature/frontend-password-recovery` | Recuperación y canje de código | 01 | Validado |
 | 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 | Validado |
-| 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 | Implementado, pendiente de revisión |
+| 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 | Validado |
 | 06 | `feature/frontend-reservations` | Crear, consultar y cancelar reservas propias | 05 para el recorrido de permiso concedido | Pendiente |
 | 07 | `feature/frontend-reservations-admin` | Gestión de estados de reservas por administrador | 06 | Pendiente |
 | 08 | `feature/frontend-weather` | Evaluación climática de una reserva | 06 | Pendiente |
@@ -148,7 +148,7 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## 05. Solicitudes de permisos
 
-**Estado:** Implementado, pendiente de revisión.
+**Estado:** Validado.
 
 - Pantallas `/permisos` y `/admin/permisos`.
 - Crear: `POST /api/solicitudes-permisos` con `{ permiso: "CrearReserva" }`.
