@@ -69,15 +69,34 @@ Catálogo vigente en el servidor: `CrearReserva`. El rol `Administrador` posee e
 
 Estados de reserva: `Solicitada`, `Confirmada`, `Rechazada` (terminal), `Cancelada` (terminal) y `Finalizada` (terminal).
 
+Proyección verificada de lectura y operación (`ReservasController.Proyectar`):
+
+```json
+{
+  "id": "08896832-adce-4531-a797-12bc6a553f3f",
+  "usuarioId": "8ea6c871-3de3-4abe-a203-ee83415045ba",
+  "espacio": "LAB B06",
+  "fecha": "2027-03-15T00:00:00",
+  "horaInicio": "09:00:00",
+  "horaFin": "11:00:00",
+  "estado": "Solicitada",
+  "creadaEn": "2026-11-30T20:16:42.9486599Z"
+}
+```
+
+- `fecha` se serializa como `DateTime` sin zona (`"YYYY-MM-DDT00:00:00"` porque `CrearReservaService` persiste `fecha.Date`). El cliente extrae exclusivamente la porción de calendario `YYYY-MM-DD` sin construir un `Date` local ni aplicar conversiones UTC.
+- `horaInicio` y `horaFin` se serializan como `TimeSpan` (`"HH:mm:ss"`).
+- `creadaEn` se serializa con sufijo `Z` en la respuesta inmediata de `POST /api/reservas` (`DateTime.UtcNow` con `DateTimeKind.Utc`) y sin sufijo `Z` al leerse desde SQL Server/EF Core en `GET /api/reservas/mias` y `PUT /api/reservas/{id}/cancelar` (`DateTimeKind.Unspecified`); el cliente normaliza ambos a UTC para presentarlos en `America/Santo_Domingo`.
+
 | Método y ruta | Acceso | Entrada (Request) | Respuesta / Notas verificadas |
 | --- | --- | --- | --- |
-| `POST /api/reservas` | Autenticado con permiso `CrearReserva` | `{ espacio, fecha, horaInicio, horaFin }` | `201` crea reserva en estado `Solicitada` con propietario tomado de la sesión. `espacio` es texto libre (no existe endpoint de catálogo ni consulta pública de disponibilidad). `403` sin permiso; `409` conflicto de horario; `503` bloqueo por fecha no adquirido. |
-| `GET /api/reservas/mias` | Autenticado | — | Lista las reservas del usuario autenticado ordenadas por `Fecha`, `HoraInicio` e `Id`. |
-| `GET /api/reservas` | Administrador | — | Lista todas las reservas para gestión administrativa. |
-| `PUT /api/reservas/{id}/confirmar` | Administrador | — | Transición `Solicitada -> Confirmada`. |
-| `PUT /api/reservas/{id}/rechazar` | Administrador | — | Transición `Solicitada -> Rechazada`. |
-| `PUT /api/reservas/{id}/cancelar` | Propietario o Administrador | — | Transición `Solicitada | Confirmada -> Cancelada`. |
-| `PUT /api/reservas/{id}/finalizar` | Administrador | — | Transición `Confirmada -> Finalizada`. |
+| `POST /api/reservas` | Autenticado con permiso `CrearReserva` | `{ espacio, fecha, horaInicio, horaFin }` | `201` crea reserva en estado `Solicitada` con propietario tomado de la sesión y devuelve directamente la proyección `{ id, usuarioId, espacio, fecha, horaInicio, horaFin, estado, creadaEn }` (sin envoltorio `{ reserva }`). `espacio` es texto libre obligatorio de hasta 200 caracteres (`EspacioReserva.LongitudMaxima = 200`, normalizado en el servidor con `Trim().ToUpperInvariant()`). El horario debe cumplir `00:00 <= HoraInicio < HoraFin < 24:00` (`400` con `{ mensaje }` o `ValidationProblemDetails` si `[Required]`/`[MaxLength(200)]` falla antes de evaluar la sesión). `401` sin sesión válida; `403` sin permiso `CrearReserva`; `409` conflicto de horario (`{ mensaje }`); `503` bloqueo de aplicación por fecha no adquirido (`sp_getapplock`). |
+| `GET /api/reservas/mias` | Autenticado | — | `200` con arreglo de reservas propias en la proyección `{ id, usuarioId, espacio, fecha, horaInicio, horaFin, estado, creadaEn }`, ordenadas por `Fecha`, `HoraInicio` e `Id`. |
+| `GET /api/reservas` | Administrador | — | `200` con arreglo de todas las reservas en la misma proyección para gestión administrativa. |
+| `PUT /api/reservas/{id}/confirmar` | Administrador | — | `200` con la proyección de la reserva actualizada (`Solicitada -> Confirmada`). |
+| `PUT /api/reservas/{id}/rechazar` | Administrador | — | `200` con la proyección de la reserva actualizada (`Solicitada -> Rechazada`). |
+| `PUT /api/reservas/{id}/cancelar` | Propietario o Administrador | — | `200` con la proyección de la reserva actualizada (`Solicitada \| Confirmada -> Cancelada`). `403` si un usuario Estándar intenta cancelar una reserva ajena; `404` si no existe; `409` si la reserva ya está en un estado terminal (`Rechazada`, `Cancelada`, `Finalizada`). |
+| `PUT /api/reservas/{id}/finalizar` | Administrador | — | `200` con la proyección de la reserva actualizada (`Confirmada -> Finalizada`). |
 | `GET /api/reservas/{id}/evaluacion-climatica` | Propietario o Administrador | — | Devuelve ubicación, fecha/horario, zona horaria, probabilidades por hora, máximo, umbral y advertencia/orientación. `422` si la fecha/horario no es evaluable; `502`/`503`/`504` ante indisponibilidad del proveedor climático. |
 
 ---

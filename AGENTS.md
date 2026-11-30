@@ -88,6 +88,17 @@ evidencia cuando corresponda.
   en `PUT /api/solicitudes-permisos/{id}/rechazar`, bloqueo visual y de
   servidor `403` ante auto-resolución `solicitanteId === usuario.id`, y
   normalización de `creadaEn` UTC serializada sin sufijo `Z` por EF Core).
+- Bloque 06 en `feature/frontend-reservations` (implementado, pendiente de
+  revisión): pantallas protegidas `/reservas` (consulta de reservas propias
+  `GET /api/reservas/mias`, presentación de fecha y horario como valores de
+  calendario sin desplazamiento UTC, los cinco estados reales `Solicitada`,
+  `Confirmada`, `Rechazada`, `Cancelada` y `Finalizada`, y cancelación con
+  confirmación previa en `PUT /api/reservas/{id}/cancelar` solo para
+  `Solicitada` o `Confirmada`) y `/reservas/nueva` (creación `POST /api/reservas`
+  con `{ espacio, fecha, horaInicio, horaFin }` donde `espacio` es texto de
+  hasta 200 caracteres y horario compatible con `TimeSpan` `00:00 <= HoraInicio < HoraFin < 24:00`,
+  conservando sesión y formulario con enlace a `/permisos` ante `403` por falta
+  de `CrearReserva`, y distinguiendo `400`, `401`, `403`, `404`, `409` y `503`).
 
 ### Estado histórico documentado del backend (repositorio separado)
 
@@ -253,8 +264,16 @@ no renombrarlos sin un adaptador explícito y comprobado.
     `PUT /api/solicitudes-permisos/{id}/rechazar` recibe `{ motivo }` y devuelve `200`
     con `{ id, estado: "Rechazada", motivo, mensaje }` (`403` si `solicitanteId === usuario.id`,
     `404` si no existe, `409` si ya fue resuelta).
-  - `POST /api/reservas` recibe `{ espacio, fecha, horaInicio, horaFin }` y
-    devuelve códigos 201, 400, 401, 403, 404, 409 o 503 (`docs/contrato-negocio.md`).
+  - `POST /api/reservas` recibe `{ espacio, fecha, horaInicio, horaFin }`
+    (`espacio` texto obligatorio de hasta 200 caracteres, `fecha` de calendario y
+    `horaInicio < horaFin` compatibles con `TimeSpan` dentro de `00:00..24:00`) y
+    devuelve `201` con la proyección directa `{ id, usuarioId, espacio, fecha, horaInicio, horaFin, estado, creadaEn }`
+    (donde `fecha` se serializa como `"YYYY-MM-DDT00:00:00"`, `horaInicio`/`horaFin` como
+    `"HH:mm:ss"`, y `creadaEn` como UTC con o sin sufijo `Z`), o códigos `400`, `401`,
+    `403`, `409` o `503` (`docs/contrato-negocio.md`); `GET /api/reservas/mias` devuelve
+    un arreglo con esa misma proyección y `PUT /api/reservas/{id}/cancelar` devuelve `200`
+    con la reserva en estado `"Cancelada"` (`403` si no es propietario ni Administrador,
+    `404` si no existe, `409` si ya está en estado terminal).
 - **Pendiente de decisión de transporte / backend:**
   - Endpoint de consulta de auditoría (no expuesto en la versión revisada del backend).
 
