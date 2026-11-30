@@ -835,6 +835,56 @@
   font-weight: 600;
 }
 
+/* Evaluación climática de reservas (Bloque 08) */
+.weather-evaluation-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.weather-panel-header {
+  margin-bottom: 0;
+}
+
+.weather-panel-note {
+  margin-bottom: 2px;
+}
+
+.weather-evaluation-result {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.weather-guidance-heading {
+  margin: 0 0 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.weather-guidance-message {
+  margin: 0;
+}
+
+.weather-metadata-grid {
+  margin: 0;
+}
+
+.weather-hours-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.weather-hours-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
 @media (max-width: 640px) {
   .table-responsive {
     border: none;
