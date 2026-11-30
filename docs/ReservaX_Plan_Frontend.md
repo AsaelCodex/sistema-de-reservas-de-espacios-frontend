@@ -17,7 +17,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | Bloque | Rama propuesta | Resultado | Dependencia | Estado |
 |---|---|---|---|---|
 | 01 | `feature/frontend-navigation` | Navegación, layout y contratos consolidados | Login integrado | Validado |
-| 02 | `feature/frontend-registration` | Registro, activación y reenvío | 01 y decisión de ruta de activación | Pendiente |
+| 02 | `feature/frontend-registration` | Registro, activación y reenvío | 01 y decisión de ruta de activación | Pendiente de revisión |
 | 03 | `feature/frontend-password-recovery` | Recuperación y canje de código | 01 | Pendiente |
 | 04 | `feature/frontend-profile` | Perfil y cambio de contraseña propia | 01 | Pendiente |
 | 05 | `feature/frontend-permissions` | Solicitudes propias y resolución administrativa | 01 | Pendiente |
@@ -65,6 +65,21 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 - Canjear el token mediante confirmación explícita del usuario para evitar consumir tokens por efectos duplicados de montaje, prefetch o reintentos automáticos. No registrar ni conservar el token de activación; retirar el parámetro de la URL al completar el canje.
 
 **Aceptación:** registro → correo de prueba → enlace → activación → login funciona en navegador; token vencido, inválido o reutilizado y reenvío tienen mensajes controlados. No usar tokens de producción como datos de prueba.
+
+**Verificaciones ejecutadas:**
+- `npm test` (30 pruebas aprobadas en 4 suites), `npm run lint` (0 errores) y `npm run build` (`tsc -b && vite build` exitoso).
+- Verificación en navegador (Chrome) contra la API .NET en Docker (`http://localhost:5137` con `App__PublicBaseUrl=http://localhost:5173` a través del proxy de Vite en `http://localhost:5173`):
+  1. Registro válido (`POST /api/usuarios`, `201`, `auth: false`): crea cuenta inactiva, informa activación pendiente y no inicia sesión automáticamente.
+  2. Correo duplicado (`409`): muestra error controlado conservando los valores del formulario.
+  3. Login previo a activación (`POST /api/sesiones`, `403`): rechazado con mensaje de cuenta pendiente de activación.
+  4. Apertura y recarga del enlace `http://localhost:5173/activar?token=<redactado>` desde el correo `.eml` generado: `0` llamadas automáticas a `/api/activaciones` al montar o recargar.
+  5. Confirmación explícita con prueba de doble clic: envía una única petición `GET /api/activaciones?token=<redactado>` (`200`, `auth: false`), muestra éxito y retira `?token` de la URL (`/activar`).
+  6. Login posterior a la activación: autentica y carga `/` con identidad y rol `Estandar`.
+  7. Token reutilizado (`400`) y token inválido (`400`): rechazados con mensaje controlado y limpieza de `?token` en la URL.
+  8. Reenvío para cuenta inactiva (`POST /api/activaciones/reenviar`, `200`, `auth: false`): invalida el enlace anterior (`400`) y emite un enlace nuevo que activa la cuenta (`200`).
+  9. Neutralidad del reenvío: correo registrado y correo no registrado devuelven `200` con el mismo mensaje público.
+  10. Prevención de doble envío, navegación por foco/teclado y vista móvil (`375x667`) sin desbordamiento horizontal en `/registro` y `/activar`.
+- **Casos no verificados en E2E:** vencimiento por tiempo de un token de activación contra el contenedor en vivo (no existe endpoint público ni reloj manipulable desde el frontend para adelantar el vencimiento sin alterar la base de datos del backend; el rechazo de token vencido está cubierto en las pruebas del backend y su respuesta `400` en las pruebas unitarias del frontend).
 
 ## 03. Recuperación de contraseña
 
