@@ -352,7 +352,7 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 - Verificar el tratamiento de `{ error: "..." }` en el 404 del detalle: el cliente común puede requerir reconocer esa clave como mensaje controlado o usar su mensaje genérico.
 - El envío, credenciales SMTP y política de reintentos pertenecen al backend. Los filtros locales deben identificarse como filtros sobre datos cargados: no hay que asumir paginación o filtros remotos inexistentes.
 
-**Estado**. Implementado, pendiente de revisión.
+**Estado**. Validado.
 
 - **Contrato contrastado**. En el backend local `5118e18` se revisaron `CorreosController`, su proyección, `ListadoCorreosService`, `ColaCorreosRepository`, `CorreoEnCola`, `EstadoCorreo`, `ProcesadorColaCorreos`, `ErrorPublicoCorreo` y las pruebas de controlador, HTTP, procesamiento, persistencia y auditoría. La proyección usa el mensaje público fijo incluso para un error histórico. El detalle de campos y estados figura en el [contrato HTTP](contrato-api-frontend.md#cola-de-correos).
 - **Chrome y API real**. Con Vite en el puerto 5173 y la API Docker en el 5137, se verificaron los dos `403` y la ausencia de acceso y navegación para Estándar. Un Administrador consultó listado y detalle. Una solicitud de recuperación generó un registro que apareció al refrescar y el detalle actualizado mostró `Enviado` con fecha de envío. Se comprobó el `404` real con `{ error }`, el uso de Enter y Escape con retorno del foco y la ausencia de desbordamiento a 390 px.
@@ -397,4 +397,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Revisar el Bloque 12 (Cola de correos) en `feature/frontend-mail-queue` y contrastar el recorrido de navegador y el contrato documentado.
+Publicar el PR del Bloque 12 (Cola de correos) desde `feature/frontend-mail-queue`. Tras su merge y la actualización de `main`, comenzar el Bloque 13 (Reportes).
