@@ -908,6 +908,49 @@
   word-break: break-word;
 }
 
+.notificaciones-controles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+
+.notificaciones-controles select {
+  font: inherit;
+  color: inherit;
+  padding: 8px;
+}
+
+.notificaciones-controles select:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.notificaciones-lista {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notificaciones-lista li {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.notificaciones-lista .notificacion-no-leida {
+  border-inline-start: 4px solid var(--text-h);
+}
+
+.notificaciones-lista h2 {
+  margin: 0 0 8px;
+  font-size: 1.125rem;
+}
+
 @media (max-width: 640px) {
   .table-responsive {
     border: none;

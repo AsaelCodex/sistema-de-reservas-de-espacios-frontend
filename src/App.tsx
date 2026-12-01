@@ -22,6 +22,7 @@ import { ResetPasswordView } from './features/auth/components/ResetPasswordView.
 import { AdminPermissionsView } from './features/permisos/components/AdminPermissionsView.tsx'
 import { MyPermissionsView } from './features/permisos/components/MyPermissionsView.tsx'
 import { DocumentsView } from './features/documentos/components/DocumentsView.tsx'
+import { NotificationsView } from './features/notificaciones/components/NotificationsView.tsx'
 import { AdminReservationsView } from './features/reservas/components/AdminReservationsView.tsx'
 import { MyReservationsView } from './features/reservas/components/MyReservationsView.tsx'
 import { NewReservationView } from './features/reservas/components/NewReservationView.tsx'
@@ -77,6 +78,8 @@ function App() {
       contenido = <AdminReservationsView />
     } else if (rutaEfectiva === '/documentos') {
       contenido = <DocumentsView />
+    } else if (rutaEfectiva === '/notificaciones') {
+      contenido = <NotificationsView />
     } else if (definicion) {
       contenido = <PendingRouteView definicion={definicion} />
     }

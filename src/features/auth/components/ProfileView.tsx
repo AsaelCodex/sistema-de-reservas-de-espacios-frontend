@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../../../shared/api/apiError.ts'
+import { EmailPreference } from '../../notificaciones/components/EmailPreference.tsx'
 import { useAuth } from '../AuthContext.ts'
 import { ejecutarCambioContrasenaPropia } from '../sessionStore.ts'
 import {
@@ -261,6 +262,8 @@ export function ProfileView() {
       </section>
 
       <hr className="auth-divider" />
+
+      <EmailPreference />
 
       <section aria-labelledby="perfil-contrasena-titulo">
         <h2 id="perfil-contrasena-titulo" className="auth-section-title">
