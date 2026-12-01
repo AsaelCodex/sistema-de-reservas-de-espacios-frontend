@@ -780,6 +780,188 @@
 }
 
 /* ==========================================================================
+   Pantallas de acceso público y perfil (UX-02)
+   ========================================================================== */
+
+.auth-card {
+  overflow-wrap: anywhere;
+}
+
+.auth-card .alert strong,
+.surface-panel .alert strong {
+  font-weight: 700;
+}
+
+.auth-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.auth-result .alert {
+  margin-bottom: 0;
+}
+
+.auth-step-box {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.auth-step-box strong {
+  color: var(--color-text-strong);
+}
+
+.activation-confirm-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.activation-confirm-box .alert {
+  margin-bottom: 0;
+}
+
+.activation-resend-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.btn-primary,
+.btn-secondary {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+/* Perfil: secciones separadas y formularios legibles */
+.profile-panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.profile-panel-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: 60ch;
+}
+
+.profile-panel-desc {
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.profile-details {
+  margin: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.profile-detail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-base);
+}
+
+.profile-detail-row dt {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+.profile-detail-row dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--color-text-strong);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.profile-form {
+  max-width: 440px;
+}
+
+.profile-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding-top: var(--space-1);
+}
+
+.email-pref-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+}
+
+.email-pref-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}
+
+.email-pref-status-label {
+  font-weight: 600;
+  color: var(--color-text-strong);
+}
+
+.email-pref-feedback {
+  margin-top: var(--space-3);
+  margin-bottom: 0;
+}
+
+@media (max-width: 560px) {
+  .profile-detail-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+  }
+
+  .profile-detail-row dd {
+    text-align: left;
+  }
+
+  .email-pref-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .profile-panel-header .btn-inline,
+  .email-pref-bar .btn-inline,
+  .profile-form-actions .btn-inline {
+    width: 100%;
+  }
+}
+
+/* ==========================================================================
    Estilos compartidos para el resto de pantallas (compatibilidad UX-02..04)
    ========================================================================== */
 

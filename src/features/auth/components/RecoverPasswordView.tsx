@@ -36,6 +36,7 @@ export function RecoverPasswordView() {
   const enviandoRef = useRef(false)
   const montadoRef = useRef(true)
   const operacionIdRef = useRef(0)
+  const correoInputRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     montadoRef.current = true
@@ -50,6 +51,12 @@ export function RecoverPasswordView() {
     ? obtenerErrorCampo(errorSolicitud.fieldErrors, ['correo', 'email'])
     : null
   const errorCorreo = errorCorreoLocal ?? errorCorreoServidor
+
+  useEffect(() => {
+    if (!enviando && errorSolicitud && errorCorreoServidor) {
+      correoInputRef.current?.focus()
+    }
+  }, [enviando, errorSolicitud, errorCorreoServidor])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -66,6 +73,7 @@ export function RecoverPasswordView() {
     setErrorCorreoLocal(correoFaltante)
 
     if (correoFaltante) {
+      correoInputRef.current?.focus()
       return
     }
 
@@ -110,8 +118,7 @@ export function RecoverPasswordView() {
           <p className="auth-brand">ReservaX · ITLA</p>
           <h1 id="recuperar-titulo">Recuperar contraseña</h1>
           <p className="auth-subtitle">
-            Ingresa tu correo electrónico institucional para solicitar un código de
-            recuperación de un solo uso (RF-CA-09, RF-CA-10).
+            Ingresa tu correo electrónico para recibir un código de recuperación.
           </p>
         </header>
 
@@ -121,9 +128,10 @@ export function RecoverPasswordView() {
               <strong>Solicitud procesada:</strong> {mensajeExitoso}
             </div>
 
-            <div className="alert alert-info">
-              <strong>Siguiente paso:</strong> Si tu cuenta existe, revisa tu correo para
-              obtener el código de 6 dígitos y continúa al formulario de restablecimiento.
+            <div className="auth-step-box">
+              <strong>Siguiente paso:</strong> Si el correo corresponde a una cuenta
+              registrada, recibirás un código de 6 dígitos. Úsalo en el siguiente paso para
+              definir tu nueva contraseña.
             </div>
 
             <div className="auth-actions-stack">
@@ -132,9 +140,10 @@ export function RecoverPasswordView() {
                 className="btn-primary btn-link-block"
                 onClick={(event) => handleNav(event, '/restablecer-contrasena')}
               >
-                Canjear código y restablecer contraseña
+                Ingresar código y restablecer contraseña
               </a>
             </div>
+            <hr className="auth-divider" />
           </div>
         )}
 
@@ -157,6 +166,7 @@ export function RecoverPasswordView() {
           <div className="form-field">
             <label htmlFor="recuperar-correo">Correo electrónico</label>
             <input
+              ref={correoInputRef}
               id="recuperar-correo"
               name="correo"
               type="email"
@@ -181,7 +191,11 @@ export function RecoverPasswordView() {
             )}
           </div>
 
-          <button type="submit" className="btn-primary" disabled={enviando}>
+          <button
+            type="submit"
+            className={mensajeExitoso ? 'btn-secondary' : 'btn-primary'}
+            disabled={enviando}
+          >
             {enviando ? 'Enviando solicitud...' : 'Solicitar código de recuperación'}
           </button>
         </form>
@@ -193,7 +207,7 @@ export function RecoverPasswordView() {
               href="/restablecer-contrasena"
               onClick={(event) => handleNav(event, '/restablecer-contrasena')}
             >
-              Canjear código de recuperación
+              Ingresar código y restablecer contraseña
             </a>
           </p>
           <p>
