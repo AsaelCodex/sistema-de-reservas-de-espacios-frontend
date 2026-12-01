@@ -24,32 +24,32 @@ export function AccessDeniedView({
   }
 
   return (
-    <section
-      className="page-card"
+    <div
+      className="page-stack"
       aria-labelledby="acceso-denegado-titulo"
       data-testid="vista-acceso-denegado"
     >
-      <header className="page-header">
-        <p className="page-eyebrow">403 · Acceso restringido</p>
+      <header className="page-intro">
         <h1 id="acceso-denegado-titulo">Acceso denegado</h1>
-        <p className="page-description">
+        <p className="page-subtitle">
           La sección{' '}
-          <strong>{definicion ? definicion.titulo : rutaSolicitada}</strong> (
-          <code>{rutaSolicitada}</code>) requiere el rol{' '}
-          <strong>Administrador</strong>. Tu sesión actual sigue activa.
+          <strong>{definicion ? definicion.titulo : rutaSolicitada}</strong> está
+          disponible únicamente para cuentas con rol <strong>Administrador</strong>.
         </p>
       </header>
 
-      <div className="alert alert-warning" role="alert">
-        El control visual de rutas complementa la experiencia de navegación; la
-        autorización efectiva se verifica en el servidor en cada operación (RD-06).
-      </div>
+      <section className="surface-panel">
+        <p className="auth-section-desc">
+          Tu sesión sigue activa y puedes continuar usando las secciones de tu
+          espacio personal.
+        </p>
 
-      <div className="page-actions">
-        <a href="/" className="btn-primary btn-inline" onClick={handleVolverInicio}>
-          Volver al inicio
-        </a>
-      </div>
-    </section>
+        <div className="page-actions">
+          <a href="/" className="btn-primary btn-inline" onClick={handleVolverInicio}>
+            Volver al inicio
+          </a>
+        </div>
+      </section>
+    </div>
   )
 }
