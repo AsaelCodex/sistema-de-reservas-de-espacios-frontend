@@ -19,6 +19,7 @@ Capturas antes y después tomadas en Google Chrome contra la API local de Reserv
 
 - Escritorio (antes, vista de confirmación con marcador ficticio): [ux02-before-activar-desktop.png](ux02-before-activar-desktop.png)
 - Escritorio (después, vista de confirmación con marcador ficticio): [ux02-after-activar-desktop.png](ux02-after-activar-desktop.png)
+- Escritorio (después, estado de activación exitosa sin token en la URL): [ux02-after-activar-exitosa-desktop.png](ux02-after-activar-exitosa-desktop.png)
 
 ### Recuperar contraseña (`/recuperar-contrasena`)
 

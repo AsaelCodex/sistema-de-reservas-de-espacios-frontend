@@ -195,9 +195,11 @@ export function ActivationView({ search = '' }: ActivationViewProps) {
           <p className="auth-brand">ReservaX · ITLA</p>
           <h1 id="activar-titulo">Activar cuenta</h1>
           <p className="auth-subtitle">
-            {tokenEnUrl && !mensajeActivacionExitosa
-              ? 'Confirma la activación de tu cuenta para comenzar a usar ReservaX.'
-              : 'Solicita un nuevo enlace de activación si el anterior venció o no lo recibiste.'}
+            {mensajeActivacionExitosa
+              ? 'Tu cuenta está activa. Ya puedes iniciar sesión.'
+              : tokenEnUrl
+                ? 'Confirma la activación de tu cuenta para comenzar a usar ReservaX.'
+                : 'Solicita un nuevo enlace de activación si el anterior venció o no lo recibiste.'}
           </p>
         </header>
 

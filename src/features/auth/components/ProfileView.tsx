@@ -230,8 +230,8 @@ export function ProfileView() {
           <div className="profile-panel-copy">
             <h2 id="perfil-identidad-titulo">Datos de la cuenta</h2>
             <p className="profile-panel-desc">
-              Información de solo lectura. Si necesitas corregir tu nombre o correo,
-              comunícate con un administrador.
+              Información de solo lectura. El nombre y el correo electrónico no pueden
+              modificarse desde la plataforma actualmente.
             </p>
           </div>
 
