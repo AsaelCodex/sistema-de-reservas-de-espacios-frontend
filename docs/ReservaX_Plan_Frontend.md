@@ -1,6 +1,7 @@
 # ReservaX — Plan de implementación del frontend
 
-Fecha: 28 de noviembre de 2026.
+Fecha de elaboración: 28 de noviembre de 2026.  
+Última actualización: 30 de noviembre de 2026 — **Estado general: Cierre funcional pendiente de revisión** (véase [docs/cierre-funcional-frontend.md](cierre-funcional-frontend.md)).
 
 ## Base y alcance
 
@@ -390,7 +391,7 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 |---|---|---|
 | Activación y correo | Resuelto en bloque 02: pantalla `/activar?token=...`, API `/api/activaciones` y `/api/activaciones/reenviar` (`auth: false`) | El backend genera enlaces con `APP_PUBLIC_BASE_URL=http://localhost:5173` sin interceptar `/activar` en Vite |
 | Restablecimiento forzado | El backend bloquea la credencial anterior, revoca sesiones y registra auditoría al encolar el código | La prueba real confirmó el bloqueo y la revocación. La entrega depende del transporte de correo |
-| Auditoría | No se identificó controlador de consulta de auditoría en esta versión | La pantalla de auditoría requiere API y datos; no forma parte de los bloques ejecutables actuales |
+| Auditoría | Expuesto en el backend `5118e18` mediante `GET /api/auditoria` (verificado `200` Admin / `403` Estándar; sustituye la nota histórica inicial) | Requisito pendiente en frontend (`RF-AUD-07`): no forma parte de los 13 bloques cerrados; requiere un bloque adicional si se incorpora antes de la entrega final |
 | Cuatro entidades de negocio relacionadas | RF-NEG-01 exige modelo persistente, no cuatro pantallas o entidades Core | Verificación y posible ampliación backend separada; este plan no certifica su cumplimiento |
 | Motivo del rechazo | No está en la proyección de solicitudes listadas | Ampliar DTO si debe permanecer consultable tras recarga |
 | Permisos efectivos | Identidad no devuelve capacidades concedidas | Manejar 403 y evitar inferencias de autorización irrevocables en UI |
@@ -408,4 +409,7 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Publicar el PR del Bloque 13 (Reportes) desde `feature/frontend-reports`. Tras su merge y la actualización de `main`, realizar la revisión de cierre del frontend. Revisar el estado de los 13 bloques, contrastar los requisitos pendientes con la documentación vigente y verificar el recorrido integrado.
+**Estado actual:** Cierre funcional pendiente de revisión (rama `chore/frontend-functional-closure`, base `main` en `e12059c`, contrastado contra backend `5118e18` en [docs/cierre-funcional-frontend.md](cierre-funcional-frontend.md)).
+
+1. Revisar el informe de cierre funcional de la primera fase (13 bloques sin defectos bloqueantes) y decidir la planificación del requisito pendiente de consulta de auditoría (`RF-AUD-07`, `GET /api/auditoria` ya disponible en backend `5118e18`).
+2. **Siguiente fase (condicionada a la revisión del cierre y a que no aparezcan defectos bloqueantes):** rediseño visual y simplificación de textos de experiencia de usuario, retirando rutas `/api/...`, términos técnicos de DTO y códigos `RF-XX`/`RD-XX` visibles en las 17 pantallas.
