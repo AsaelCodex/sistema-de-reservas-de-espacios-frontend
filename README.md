@@ -3,6 +3,7 @@
 * **Estudiante:** Asael Abreu
 * **Stack:** React 19 · TypeScript (~6.0) · Vite 8 · ESLint 10 · Node Test (`node --test`)
 * **Materia:** Programación III · ITLA · 2026-C-3
+* **Backend:** [Sistema de Reservas de Espacios](https://github.com/AsaelCodex/sistema-de-reservas-de-espacios.git "Ir al repositorio del backend")
 
 Aplicación frontend independiente (SPA headless) del sistema académico de reservas de espacios y equipos **ReservaX**. Consume exclusivamente la API HTTP de ASP.NET Core (.NET 10) alojada en el repositorio separado `sistema-de-reservas-de-espacios`.
 
