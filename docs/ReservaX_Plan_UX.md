@@ -20,7 +20,7 @@ Esta fase renueva la presentación visual, la navegación y la redacción de la 
 |---|---|---|---|---|
 | **UX-01** | `feature/frontend-ux-foundation` | Base visual y tokens CSS, layout con navegación lateral (escritorio) y menú accesible (móvil), nota de sesión en `/login`, renovación de Inicio (`/`) y Mis permisos (`/permisos`) | Bloque 14 integrado en `main` | Validado |
 | **UX-02** | `feature/frontend-ux-auth-profile` | Simplificación visual y de textos en acceso público (`/login`, `/registro`, `/activar`, `/recuperar-contrasena`, `/restablecer-contrasena`) y `/perfil` (incluyendo preferencia de correo) | UX-01 revisado e integrado | Validado |
-| **UX-03** | `feature/frontend-ux-workspace` | Renovación visual y de textos en `/reservas`, `/reservas/nueva`, evaluación climática, `/documentos`, `/notificaciones` y `/reportes` | UX-01 revisado e integrado | Pendiente |
+| **UX-03** | `feature/frontend-ux-workspace` | Renovación visual y de textos en `/reservas`, `/reservas/nueva`, evaluación climática, `/documentos`, `/notificaciones` y `/reportes` | UX-01 revisado e integrado | Validado |
 | **UX-04** | `feature/frontend-ux-admin` | Renovación visual y de textos en `/admin/permisos`, `/admin/reservas`, `/admin/usuarios`, `/admin/correos` y `/admin/auditoria`, revisión transversal y cierre de fase UX | UX-02 y UX-03 integrados | Pendiente |
 
 ## UX-01. Base visual, navegación, Inicio y Mis permisos
@@ -93,7 +93,49 @@ Esta fase renueva la presentación visual, la navegación y la redacción de la 
 - **Casos no verificados en vivo:**
   - Bloqueo temporal real de 15 minutos tras 5 intentos fallidos consecutivos en base de datos (cubierto por simulación controlada y pruebas unitarias para no dejar cuentas bloqueadas en el entorno local).
 
+## UX-03. Espacio de trabajo: Reservas, Clima, Documentos, Notificaciones y Reportes
+
+**Estado:** Validado.
+
+### Alcance implementado
+
+- **Estilos acotados (`src/App.css`, `src/features/reportes/reportes.css`):** reutilización de los tokens, superficies (`.page-stack`, `.page-intro`, `.surface-panel`), botones, alertas y tablas de UX-01, añadiendo clases acotadas para cabecera con acción principal (`.workspace-page-header`), paneles de confirmación (`.workspace-confirm-panel`), tarjetas de resumen climático (`.weather-summary-grid`), lista de notificaciones con diferenciación visual y textual (`.notificacion-item-header`, `.notificacion-footer`) y tablas responsivas de reportes (`.reporte-data-table`), sin afectar pantallas administrativas de UX-04 ni añadir dependencias.
+- **Reservas (`/reservas`, `/reservas/nueva`):**
+  - Jerarquía limpia priorizando espacio, fecha, horario, estado y acciones con nombres accesibles por fila; acción principal «Nueva reserva» visible en cabecera y en el estado vacío.
+  - Formulario simplificado manteniendo espacio como texto libre (sin catálogo, disponibilidad previa ni capacidad inventados), sin restricciones de fecha u horario ajenas al contrato, preservando la precisión de horarios y fechas de calendario sin desplazamiento UTC.
+  - Foco automático en el primer campo inválido, confirmación de cancelación con retorno de foco al cancelar, bloqueo síncrono de doble envío, protección frente a respuestas tardías y enlace comprensible «Ir a Mis permisos» ante falta de autorización sin afirmar que el historial demuestre acceso vigente.
+  - Separación estricta entre carga, vacío y error para no mostrar estado vacío cuando falla la consulta.
+- **Evaluación climática (`WeatherEvaluationPanel.tsx`):**
+  - Renovación del panel reutilizado en `/reservas` y `/admin/reservas` (sin rediseñar el resto de `/admin/reservas`), destacando probabilidad máxima de lluvia, umbral, fecha y horario evaluados, ubicación del servidor, orientación y tabla horaria bajo demanda.
+  - Aclaración explícita de que el pronóstico orienta y no modifica la reserva, preservando el manejo controlado de fechas no evaluables (`422`) y proveedor no disponible (`502`/`503`/`504`) sin exponer detalles internos.
+- **Documentos (`/documentos`, `documentos.ts`, `documentosService.ts`):**
+  - Paneles separados para subir y consultar documentos, priorizando nombre, tamaño, fecha en hora de Santo Domingo y acciones «Descargar» y «Eliminar» con nombres accesibles por fila.
+  - Selección de archivo clara, resultado de subida legible, confirmación de eliminación nombrando el archivo con retorno de foco al cancelar, bloqueo de escrituras duplicadas, descarga binaria segura con liberación de URL temporal y sin inventar tipos permitidos ni límites configurables.
+  - Separación estricta entre carga, vacío y error.
+- **Notificaciones (`/notificaciones`):**
+  - Filtros `Todas`, `No leídas` y `Leídas`, actualización manual y marcado explícito sin marcar automáticamente al abrir.
+  - Diferenciación visual y textual entre `No leída` y `Leída`, mensajes presentados como texto plano seguro, fechas en hora de Santo Domingo, conservación del filtro tras marcar y descarte de respuestas obsoletas.
+- **Reportes (`/reportes`):**
+  - Títulos y columnas comprensibles, explicación de alcance personal o global según el rol, tablas accesibles con totales y unidades (`h`) sin recalcular agregados ni añadir gráficos.
+  - Distinción visible entre rango editado y rango aplicado, fechas inclusivas y aclaración fiel de la diferencia entre fecha de calendario de reservas y fecha de creación UTC de solicitudes.
+
+### Verificaciones ejecutadas
+
+- **Local (`npm test`, `npm run lint`, `npm run build`, `git diff --check`):** 104 pruebas aprobadas (0 fallos), 0 errores de ESLint, compilación TypeScript + Vite exitosa y diff sin problemas de espacios en blanco.
+- **Verificación real en Chrome contra la API local (`127.0.0.1:5137` vía proxy Vite):**
+  - Creación de reserva con foco en primer campo inválido y doble envío bloqueado (1 petición `POST /api/reservas` -> `201`), conflicto real `409` conservando el formulario, listado sin llamadas climáticas automáticas, evaluación climática real bajo demanda (`200 OK`), confirmación de cancelación con retorno de foco y transición real a `Cancelada`.
+  - Subida de documento con doble envío bloqueado (1 petición `POST /api/documentos` -> `201`), descarga binaria real (`200`), confirmación de eliminación con nombre del archivo y retorno de foco al cancelar, y eliminación real (`204`).
+  - Bandeja de notificaciones sin marcado automático al abrir, cambio entre filtros y marcado explícito real (`200`) conservando el filtro `No leídas`.
+  - Reportes con alcance global para `Administrador`, carga real de ambos reportes y aviso de rango editado frente a aplicado.
+  - `0` errores de consola, `0` excepciones, sin jerga técnica visible y sin desbordamiento horizontal en escritorio (`1280×800`), móvil (`375×812`) y zoom al 200 % (`640×400`).
+  - Evidencia visual antes/después guardada en [docs/evidencia/ux-03/](evidencia/ux-03/README.md).
+- **Verificación simulada (claramente separada):**
+  - En Chrome mediante intercepción controlada (`CDP Fetch`): fallos `503` en `/reservas` y `/documentos` confirmando que no se muestra el estado vacío ante error, y rechazo `403` en `/reservas/nueva` confirmando la conservación del formulario y el enlace «Ir a Mis permisos».
+  - En pruebas unitarias de Node: contratos de reservas, clima, documentos, notificaciones y reportes.
+- **Casos no verificados en vivo:**
+  - Sesión real con rol `Estandar` sin permiso `CrearReserva` (cubierta por simulación `403` controlada y pruebas unitarias).
+
 ## Próximo paso concreto
 
-1. Publicar el PR de `feature/frontend-ux-auth-profile` (UX-02 validado) e integrarlo en `main`.
-2. Iniciar **UX-03** (`feature/frontend-ux-workspace`) desde `main` actualizado; las etapas UX-03 y UX-04 continúan pendientes.
+1. Publicar el PR de `feature/frontend-ux-workspace` (UX-03 validado) e integrarlo en `main`.
+2. Iniciar **UX-04** (`feature/frontend-ux-admin`) desde `main` actualizado; la etapa UX-04 continúa pendiente.

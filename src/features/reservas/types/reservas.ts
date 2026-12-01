@@ -962,7 +962,7 @@ export function clasificarErrorCrearReserva(
     if (error.kind === 'forbidden') {
       return {
         categoria: 'permiso_requerido',
-        titulo: 'Permiso CrearReserva requerido',
+        titulo: 'Autorización requerida para crear reservas',
         mensaje: error.message,
         fieldErrors: error.fieldErrors,
         ofrecerSolicitarPermiso: true,

@@ -516,7 +516,7 @@ export function clasificarErrorSubirDocumento(
       return {
         categoria: 'tamano_excedido',
         codigoHttp: error.status ?? 413,
-        titulo: 'El archivo supera el tamaño máximo permitido (413)',
+        titulo: 'El archivo supera el tamaño máximo permitido',
         mensaje: error.message,
         fieldErrors: error.fieldErrors,
         requiereActualizarListado: false,
@@ -549,7 +549,7 @@ export function clasificarErrorSubirDocumento(
       return {
         categoria: 'almacenamiento_no_disponible',
         codigoHttp: error.status ?? 503,
-        titulo: 'Almacenamiento temporalmente no disponible (503)',
+        titulo: 'Almacenamiento temporalmente no disponible',
         mensaje: error.message,
         fieldErrors: {},
         requiereActualizarListado: false,

@@ -81,7 +81,15 @@ export function MyReservationsView() {
   const climaOpIdRef = useRef(0)
   const climaReservaIdRef = useRef<string | null>(null)
   const climaEnVueloIdRef = useRef<string | null>(null)
+  const cancelarConfirmacionBtnRef = useRef<HTMLButtonElement | null>(null)
   const montadoRef = useRef(true)
+
+  const idReservaPorCancelar = reservaPorCancelar?.id
+  useEffect(() => {
+    if (idReservaPorCancelar) {
+      cancelarConfirmacionBtnRef.current?.focus()
+    }
+  }, [idReservaPorCancelar])
 
   const ejecutarCargaReservasPropias = useCallback(
     async (opId: number, opciones: { manual?: boolean } = {}) => {
@@ -120,7 +128,7 @@ export function MyReservationsView() {
           return actualizada
         })
         if (opciones.manual) {
-          setMensajeLista('Listado de reservas actualizado desde el servidor.')
+          setMensajeLista('Listado actualizado.')
         }
         return
       }
@@ -211,7 +219,11 @@ export function MyReservationsView() {
     if (cancelandoRef.current) {
       return
     }
+    const objetivo = reservaPorCancelar
     setReservaPorCancelar(null)
+    if (objetivo) {
+      document.getElementById(`cancelar-reserva-${objetivo.id}`)?.focus()
+    }
   }
 
   async function handleConsultarClimaReserva(reserva: ReservaItem) {
@@ -329,31 +341,25 @@ export function MyReservationsView() {
   }
 
   return (
-    <section className="page-card" aria-labelledby="reservas-titulo">
-      <header className="page-header">
-        <p className="page-eyebrow">Mis reservas · Módulo de negocio</p>
-        <h1 id="reservas-titulo">Mis reservas de espacios</h1>
-        <p className="page-description">
-          Consulta el estado de tus reservas registradas y solicita o cancela
-          reservas propias cuando su estado lo permite (RF-NEG-02, RF-NEG-03,
-          RF-NEG-04, RF-NEG-05, RF-NEG-06).
-        </p>
-      </header>
+    <div className="page-stack" aria-labelledby="reservas-titulo">
+      <header className="page-intro workspace-page-header">
+        <div>
+          <h1 id="reservas-titulo">Mis reservas</h1>
+          <p className="page-subtitle">
+            Consulta el estado de tus reservas, revisa el pronóstico del clima o
+            cancela una reserva activa.
+          </p>
+        </div>
 
-      <div
-        className="alert alert-info"
-        role="note"
-        data-testid="aviso-alcance-reservas"
-      >
-        <strong>Nota sobre disponibilidad y estados:</strong> Este listado
-        muestra únicamente tus reservas propias consultadas desde{' '}
-        <code>GET /api/reservas/mias</code> y no representa un calendario de
-        disponibilidad global del recinto. Las reservas en estado{' '}
-        <code>Solicitada</code> o <code>Confirmada</code> pueden cancelarse; los
-        estados <code>Rechazada</code>, <code>Cancelada</code> y{' '}
-        <code>Finalizada</code> son terminales y no admiten transiciones de
-        salida.
-      </div>
+        <a
+          href="/reservas/nueva"
+          className="btn-primary btn-inline"
+          onClick={handleNavegarNuevaReserva}
+          data-testid="enlace-ir-nueva-reserva"
+        >
+          Nueva reserva
+        </a>
+      </header>
 
       {ultimaCancelacion && (
         <div
@@ -362,8 +368,8 @@ export function MyReservationsView() {
           data-testid="alerta-exito-cancelar-reserva"
         >
           <strong>
-            Reserva de <code>{ultimaCancelacion.espacio}</code> (
-            {ultimaCancelacion.fecha}, {ultimaCancelacion.horario}) cancelada:
+            Reserva de {ultimaCancelacion.espacio} ({ultimaCancelacion.fecha},{' '}
+            {ultimaCancelacion.horario}) cancelada:
           </strong>{' '}
           {ultimaCancelacion.mensaje}
         </div>
@@ -382,7 +388,7 @@ export function MyReservationsView() {
 
       {reservaPorCancelar && (
         <section
-          className="confirmation-panel"
+          className="surface-panel workspace-confirm-panel"
           aria-labelledby="confirmar-cancelacion-reserva-titulo"
           data-testid="panel-confirmacion-cancelar-reserva"
         >
@@ -390,23 +396,21 @@ export function MyReservationsView() {
             id="confirmar-cancelacion-reserva-titulo"
             className="auth-section-title"
           >
-            Confirmar cancelación de reserva
+            Confirmar cancelación
           </h2>
           <p className="auth-section-desc">
-            Vas a cancelar la reserva <code>{reservaPorCancelar.id}</code> del
-            espacio <strong>{reservaPorCancelar.espacio}</strong> programada
-            para el{' '}
+            Vas a cancelar tu reserva de{' '}
+            <strong>{reservaPorCancelar.espacio}</strong> para el{' '}
             <strong>
               {formatearFechaCalendario(reservaPorCancelar.fecha)}
             </strong>{' '}
-            en horario{' '}
+            de{' '}
             <strong>
-              {formatearHoraCalendario(reservaPorCancelar.horaInicio)} –{' '}
+              {formatearHoraCalendario(reservaPorCancelar.horaInicio)} a{' '}
               {formatearHoraCalendario(reservaPorCancelar.horaFin)}
             </strong>{' '}
-            (estado actual: <code>{reservaPorCancelar.estado}</code>). Al
-            confirmar, la reserva pasará al estado terminal{' '}
-            <code>Cancelada</code> y liberará el horario.
+            (estado actual: {reservaPorCancelar.estado}). Al confirmar, pasará a
+            estado Cancelada y el horario quedará libre.
           </p>
 
           <form
@@ -431,6 +435,7 @@ export function MyReservationsView() {
                 className="btn-secondary btn-inline"
                 onClick={handleCerrarConfirmacionCancelacion}
                 disabled={cancelando}
+                ref={cancelarConfirmacionBtnRef}
                 data-testid="btn-descartar-cancelacion-reserva"
               >
                 Volver sin cancelar
@@ -454,43 +459,34 @@ export function MyReservationsView() {
         />
       )}
 
-      <section aria-labelledby="reservas-listado-titulo">
+      <section
+        className="surface-panel"
+        aria-labelledby="reservas-listado-titulo"
+      >
         <div className="section-toolbar">
           <div>
             <h2 id="reservas-listado-titulo" className="auth-section-title">
-              Listado de reservas propias
+              Tus reservas registradas
             </h2>
             <p className="auth-section-desc">
-              La fecha y el horario de cada reserva se muestran como valores de
-              calendario sin desplazamiento de zona horaria. La fecha de
-              creación UTC se muestra en{' '}
-              <code>America/Santo_Domingo</code>.
+              Muestra únicamente tus reservas. Solo pueden cancelarse las que
+              están en estado Solicitada o Confirmada.
             </p>
           </div>
 
-          <div className="toolbar-actions-group">
-            <a
-              href="/reservas/nueva"
-              className="btn-primary btn-inline"
-              onClick={handleNavegarNuevaReserva}
-              data-testid="enlace-ir-nueva-reserva"
-            >
-              Nueva reserva
-            </a>
-            <button
-              type="button"
-              className="btn-secondary btn-inline"
-              onClick={() => {
-                void cargarReservasPropias({ manual: true })
-              }}
-              disabled={cargandoLista || actualizandoManual || cancelando}
-              data-testid="btn-actualizar-mis-reservas"
-            >
-              {actualizandoManual || cargandoLista
-                ? 'Actualizando listado...'
-                : 'Actualizar listado'}
-            </button>
-          </div>
+          <button
+            type="button"
+            className="btn-secondary btn-inline"
+            onClick={() => {
+              void cargarReservasPropias({ manual: true })
+            }}
+            disabled={cargandoLista || actualizandoManual || cancelando}
+            data-testid="btn-actualizar-mis-reservas"
+          >
+            {actualizandoManual || cargandoLista
+              ? 'Actualizando...'
+              : 'Actualizar'}
+          </button>
         </div>
 
         {mensajeLista && (
@@ -499,7 +495,7 @@ export function MyReservationsView() {
             role="status"
             data-testid="alerta-lista-mis-reservas"
           >
-            <strong>Listado sincronizado:</strong> {mensajeLista}
+            {mensajeLista}
           </div>
         )}
 
@@ -521,16 +517,17 @@ export function MyReservationsView() {
             aria-live="polite"
             data-testid="estado-carga-mis-reservas"
           >
-            Cargando tus reservas registradas...
+            Cargando tus reservas...
           </div>
-        ) : reservas.length === 0 ? (
+        ) : errorLista && reservas.length === 0 ? null : reservas.length ===
+          0 ? (
           <div
             className="empty-state-box"
             role="status"
             data-testid="estado-vacio-mis-reservas"
           >
             <p className="empty-state-text">
-              No tienes reservas registradas todavía.
+              Todavía no tienes reservas registradas.
             </p>
             <div className="page-actions empty-state-actions">
               <a
@@ -539,15 +536,15 @@ export function MyReservationsView() {
                 onClick={handleNavegarNuevaReserva}
                 data-testid="enlace-vacio-nueva-reserva"
               >
-                Solicitar nueva reserva
+                Nueva reserva
               </a>
             </div>
           </div>
         ) : (
           <div className="table-responsive" aria-busy={actualizandoManual}>
             <table
-              className="data-table"
-              aria-label="Reservas de espacio propias"
+              className="data-table workspace-table"
+              aria-label="Mis reservas"
               data-testid="tabla-mis-reservas"
             >
               <thead>
@@ -556,8 +553,7 @@ export function MyReservationsView() {
                   <th scope="col">Fecha</th>
                   <th scope="col">Horario</th>
                   <th scope="col">Estado</th>
-                  <th scope="col">Creada en (Santo Domingo)</th>
-                  <th scope="col">ID de reserva</th>
+                  <th scope="col">Registrada</th>
                   <th scope="col">Acciones</th>
                 </tr>
               </thead>
@@ -570,6 +566,8 @@ export function MyReservationsView() {
                     reservaClimaSeleccionada?.id === item.id
                   const consultandoClimaFila =
                     climaSeleccionado && cargandoClima
+                  const fechaLegible = formatearFechaCalendario(item.fecha)
+                  const horarioLegible = `${formatearHoraCalendario(item.horaInicio)} – ${formatearHoraCalendario(item.horaFin)}`
 
                   return (
                     <tr
@@ -578,25 +576,21 @@ export function MyReservationsView() {
                       data-estado-reserva={item.estado}
                     >
                       <td data-label="Espacio">
-                        <strong>{item.espacio}</strong>
+                        <strong className="workspace-cell-primary">
+                          {item.espacio}
+                        </strong>
                       </td>
                       <td data-label="Fecha">
                         <span data-testid={`fecha-mi-reserva-${item.id}`}>
-                          {formatearFechaCalendario(item.fecha)}
-                        </span>
-                        <span className="cell-subtext">
-                          <code>{item.fecha}</code>
+                          {fechaLegible}
                         </span>
                       </td>
                       <td data-label="Horario">
-                        <span data-testid={`horario-mi-reserva-${item.id}`}>
-                          {formatearHoraCalendario(item.horaInicio)} –{' '}
-                          {formatearHoraCalendario(item.horaFin)}
-                        </span>
-                        <span className="cell-subtext">
-                          <code>
-                            {item.horaInicio} - {item.horaFin}
-                          </code>
+                        <span
+                          className="workspace-nowrap"
+                          data-testid={`horario-mi-reserva-${item.id}`}
+                        >
+                          {horarioLegible}
                         </span>
                       </td>
                       <td data-label="Estado">
@@ -607,13 +601,10 @@ export function MyReservationsView() {
                           {item.estado}
                         </span>
                       </td>
-                      <td data-label="Creada en (Santo Domingo)">
+                      <td data-label="Registrada">
                         <time dateTime={item.creadaEn}>
                           {formatearInstanteSantoDomingo(item.creadaEn)}
                         </time>
-                      </td>
-                      <td data-label="ID de reserva">
-                        <code>{item.id}</code>
                       </td>
                       <td data-label="Acciones">
                         <div className="table-actions-cell">
@@ -626,6 +617,7 @@ export function MyReservationsView() {
                                 void handleConsultarClimaReserva(item)
                               }}
                               aria-pressed={climaSeleccionado}
+                              aria-label={`Evaluar clima para ${item.espacio} del ${fechaLegible}`}
                               data-testid={`btn-clima-reserva-${item.id}`}
                             >
                               {consultandoClimaFila
@@ -635,24 +627,24 @@ export function MyReservationsView() {
                             {esCancelable && (
                               <button
                                 type="button"
+                                id={`cancelar-reserva-${item.id}`}
                                 className="btn-secondary btn-inline btn-sm"
                                 disabled={cancelando}
                                 onClick={() => handleIniciarCancelacion(item)}
                                 aria-pressed={seleccionada}
+                                aria-label={`Cancelar reserva de ${item.espacio} del ${fechaLegible}`}
                                 data-testid={`btn-cancelar-reserva-${item.id}`}
                               >
-                                Cancelar reserva
+                                Cancelar
                               </button>
                             )}
                           </div>
-                          {!esCancelable && (
+                          {!esCancelable && esTerminal && (
                             <span
                               className="terminal-state-note"
                               data-testid={`estado-terminal-nota-${item.id}`}
                             >
-                              {esTerminal
-                                ? 'Estado terminal (sin acciones)'
-                                : 'Sin acciones disponibles'}
+                              Sin acciones de cambio de estado
                             </span>
                           )}
                         </div>
@@ -664,7 +656,13 @@ export function MyReservationsView() {
             </table>
           </div>
         )}
+
+        <p className="permission-history-note" data-testid="aviso-alcance-reservas">
+          Las fechas y horarios corresponden al calendario de cada reserva. La
+          fecha de registro se muestra en hora de Santo Domingo. Este listado no
+          muestra la disponibilidad general de otros usuarios.
+        </p>
       </section>
-    </section>
+    </div>
   )
 }

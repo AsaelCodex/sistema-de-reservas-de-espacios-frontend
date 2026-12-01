@@ -1,63 +1,136 @@
 .reportes select {
   width: min(100%, 28rem);
-  padding: 0.65rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--code-bg);
-  color: var(--text-h);
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-strong);
   font: inherit;
 }
 
 .reportes select:focus-visible,
 .reporte-tabla:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
 }
 
 .reporte-fechas {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-  gap: 1rem;
+  gap: var(--space-4);
   max-width: 32rem;
-  margin-bottom: 1rem;
 }
 
 .reporte-fechas input {
   min-width: 0;
 }
 
-.reporte-tabla {
-  margin-top: 1rem;
-  max-width: 100%;
-  overflow-x: auto;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+.reporte-acciones {
+  margin-top: 0;
 }
 
-.reporte-tabla table {
+.reporte-rango-pendiente {
+  margin-top: var(--space-3);
+}
+
+.reporte-tabla {
+  margin-top: var(--space-3);
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.reporte-data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
   text-align: left;
 }
 
-.reporte-tabla caption,
-.reporte-tabla th,
-.reporte-tabla td {
-  padding: 0.6rem;
-  border-bottom: 1px solid var(--border);
+.reporte-data-table caption {
+  padding: var(--space-3) var(--space-4);
+  text-align: left;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text-strong);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface-subtle);
 }
 
-.reporte-tabla tbody th {
+.reporte-data-table tbody th {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--color-text-strong);
+  background: transparent;
   overflow-wrap: anywhere;
 }
 
-.reporte-tabla thead,
-.reporte-tabla tfoot {
-  background: var(--code-bg);
-  font-weight: 600;
+.reporte-data-table tfoot th,
+.reporte-data-table tfoot td {
+  background: var(--color-surface-subtle);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--color-text-strong);
+  border-bottom: 0;
 }
 
-.reporte-tabla tfoot :is(th, td) {
-  border-bottom: 0;
+@media (max-width: 640px) {
+  .reporte-tabla {
+    border: none;
+    overflow-x: visible;
+    background: transparent;
+  }
+
+  .reporte-data-table caption {
+    display: block;
+    margin-bottom: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .reporte-data-table tfoot,
+  .reporte-data-table tfoot tr,
+  .reporte-data-table tfoot th {
+    display: block;
+    width: 100%;
+  }
+
+  .reporte-data-table tfoot td {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    width: 100%;
+  }
+
+  .reporte-data-table tfoot tr {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-3);
+    background: var(--color-surface-subtle);
+  }
+
+  .reporte-data-table tbody th,
+  .reporte-data-table tfoot th {
+    padding: 0.375rem 0;
+    border-bottom: 1px solid var(--color-border);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .reporte-data-table tbody th::before,
+  .reporte-data-table tfoot th::before {
+    content: attr(data-label);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-text-muted);
+  }
 }
