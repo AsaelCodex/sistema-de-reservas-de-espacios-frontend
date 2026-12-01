@@ -26,7 +26,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | 08 | `feature/frontend-weather` | Evaluación climática de una reserva | 06 | Validado |
 | 09 | `feature/frontend-documents` | Subida, listado, descarga y eliminación | 01 y extensión del cliente HTTP | Validado |
 | 10 | `feature/frontend-notifications` | Bandeja y preferencia de correo | 04, 05 y 07 para eventos reales | Validado |
-| 11 | `feature/frontend-users-admin` | Usuarios, roles, estado y acción de recuperación | 01 | Implementado, pendiente de revisión |
+| 11 | `feature/frontend-users-admin` | Usuarios, roles, estado y acción de recuperación | 01 | Validado |
 | 12 | `feature/frontend-mail-queue` | Consulta administrativa de correos | 01 y datos de 02/03/10 | Pendiente |
 | 13 | `feature/frontend-reports` | Reportes Core y negocio con fechas | 05 y 07 para datos verificables | Pendiente |
 
@@ -389,4 +389,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Revisar el Bloque 11 (Administración de usuarios) desde `feature/frontend-users-admin`, con el contrato y la evidencia del recorrido local.
+Publicar el PR del Bloque 11 (Administración de usuarios) desde `feature/frontend-users-admin`. Tras su merge y la actualización de `main`, comenzar el Bloque 12 (Cola de correos).
