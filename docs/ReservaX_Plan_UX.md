@@ -20,7 +20,7 @@ Esta fase renueva la presentación visual, la navegación y la redacción de la 
 |---|---|---|---|---|
 | **UX-01** | `feature/frontend-ux-foundation` | Base visual y tokens CSS, layout con navegación lateral (escritorio) y menú accesible (móvil), nota de sesión en `/login`, renovación de Inicio (`/`) y Mis permisos (`/permisos`) | Bloque 14 integrado en `main` | Validado |
 | **UX-02** | `feature/frontend-ux-auth-profile` | Simplificación visual y de textos en acceso público (`/login`, `/registro`, `/activar`, `/recuperar-contrasena`, `/restablecer-contrasena`) y `/perfil` (incluyendo preferencia de correo) | UX-01 revisado e integrado | Validado |
-| **UX-03** | `feature/frontend-ux-workspace` | Renovación visual y de textos en `/reservas`, `/reservas/nueva`, evaluación climática, `/documentos`, `/notificaciones` y `/reportes` | UX-01 revisado e integrado | Implementado, pendiente de revisión visual |
+| **UX-03** | `feature/frontend-ux-workspace` | Renovación visual y de textos en `/reservas`, `/reservas/nueva`, evaluación climática, `/documentos`, `/notificaciones` y `/reportes` | UX-01 revisado e integrado | Validado |
 | **UX-04** | `feature/frontend-ux-admin` | Renovación visual y de textos en `/admin/permisos`, `/admin/reservas`, `/admin/usuarios`, `/admin/correos` y `/admin/auditoria`, revisión transversal y cierre de fase UX | UX-02 y UX-03 integrados | Pendiente |
 
 ## UX-01. Base visual, navegación, Inicio y Mis permisos
@@ -95,7 +95,7 @@ Esta fase renueva la presentación visual, la navegación y la redacción de la 
 
 ## UX-03. Espacio de trabajo: Reservas, Clima, Documentos, Notificaciones y Reportes
 
-**Estado:** Implementado, pendiente de revisión visual.
+**Estado:** Validado.
 
 ### Alcance implementado
 
@@ -137,5 +137,5 @@ Esta fase renueva la presentación visual, la navegación y la redacción de la 
 
 ## Próximo paso concreto
 
-1. Revisar visual y funcionalmente **UX-03** en `feature/frontend-ux-workspace` (capturas en `docs/evidencia/ux-03/`) antes de integrarlo en `main`.
-2. Tras validar e integrar UX-03, iniciar **UX-04** (`feature/frontend-ux-admin`).
+1. Publicar el PR de `feature/frontend-ux-workspace` (UX-03 validado) e integrarlo en `main`.
+2. Iniciar **UX-04** (`feature/frontend-ux-admin`) desde `main` actualizado; la etapa UX-04 continúa pendiente.
