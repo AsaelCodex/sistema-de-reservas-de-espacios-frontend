@@ -28,6 +28,7 @@ export type AdminRoute =
   | '/admin/reservas'
   | '/admin/usuarios'
   | '/admin/correos'
+  | '/admin/auditoria'
 
 export type AppRoute = PublicRoute | AuthenticatedRoute | AdminRoute
 
@@ -176,6 +177,14 @@ export const DEFINICIONES_RUTAS: readonly DefinicionRuta[] = [
     acceso: 'administrativa',
     mostrarEnNavegacion: true,
     bloquePlan: 'Bloque 12',
+  },
+  {
+    path: '/admin/auditoria',
+    titulo: 'Auditoría',
+    descripcion: 'Consulta administrativa de solo lectura del historial de auditoría.',
+    acceso: 'administrativa',
+    mostrarEnNavegacion: true,
+    bloquePlan: 'Bloque 14',
   },
 ]
 
