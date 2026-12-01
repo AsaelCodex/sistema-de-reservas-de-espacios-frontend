@@ -44,8 +44,8 @@ La aplicación de frontend en React consume exclusivamente esta API HTTP. No se 
 | `PUT /api/usuarios/yo/contrasena` | Autenticado | `{ contraseñaActual, contraseñaNueva }` | Cambia la contraseña propia (`auth: true`, ambas claves con `ñ`, sin recortar ni transformar contraseñas ni enviar confirmación) validando la actual y la política mínima (8+ caracteres, letras y números). En `200` (`{ mensaje }`), el backend invalida las sesiones del usuario (RF-CA-12, RF-CA-22), por lo que el cliente limpia la sesión local correspondiente (sin invocar `DELETE /api/sesiones`), redirige a `/login` y presenta confirmación. En `400` (`{ mensaje }` / `{ errors }`) conserva la sesión activa y muestra el rechazo; en `401` aplica la invalidación centralizada. |
 | `POST /api/recuperacion-contrasena` | Público | `{ correo }` | Inicia recuperación (`auth: false`) con respuesta pública neutral (`200` con `{ mensaje }`) exista o no el correo y encola código de 6 dígitos de un solo uso; `400` si el correo no tiene formato válido. |
 | `POST /api/recuperacion-contrasena/cambio` | Público | `{ correo, codigo, contrasenaNueva }` | Canjea el código (`auth: false`, clave `contrasenaNueva` sin `ñ` sin recortar ni transformar, `codigo` tratado como texto para conservar ceros iniciales). En `200` (`{ mensaje }`) actualiza contraseña e invalida sesiones previas (RF-CA-12). En `400` (`{ mensaje }` / `{ errors }`) rechaza código inválido, vencido, ya usado, superado en intentos o contraseña que incumpla política / igual a la anterior. |
-| `GET /api/usuarios/yo/notificaciones-correo` | Autenticado | — | Consulta la preferencia del canal de correo para notificaciones (`{ habilitado }`). |
-| `PUT /api/usuarios/yo/notificaciones-correo` | Autenticado | `{ habilitado: boolean }` | Actualiza la preferencia del canal de correo para notificaciones sin afectar correos de activación o recuperación. |
+| `GET /api/usuarios/yo/notificaciones-correo` | Autenticado | — | `200` con `{ habilitado: boolean }` o `401` si no hay una sesión válida. |
+| `PUT /api/usuarios/yo/notificaciones-correo` | Autenticado | `{ habilitado: boolean }` | `200` con `{ habilitado: boolean }`, `400` si falta un booleano válido y `401` si no hay una sesión válida. |
 
 ---
 
@@ -109,8 +109,8 @@ Proyección verificada de lectura y operación (`ReservasController.Proyectar`):
 | Documentos | `POST /api/documentos` | Autenticado | `multipart/form-data` con campo `archivo`. `201` con los metadatos directos, `400` por archivo inválido, `413` por tamaño excedido, `503` si el almacenamiento está indisponible. |
 | Documentos | `GET /api/documentos/{id}/contenido` | Propietario o Administrador | `200` binario con `Content-Disposition` y el tipo de contenido. `403` por documento ajeno y `404` por documento inexistente, eliminado o contenido indisponible. El cliente procesa errores HTTP antes de leer el Blob. |
 | Documentos | `DELETE /api/documentos/{id}` | Propietario o Administrador | Eliminación lógica (`204 No Content`). `403` por documento ajeno y `404` por documento inexistente o eliminado. |
-| Notificaciones | `GET /api/notificaciones` | Autenticado | Query opcional `leida=true` o `leida=false`. Lista notificaciones internas propias. |
-| Notificaciones | `PUT /api/notificaciones/{id}/leida` | Autenticado (propietario) | Marca la notificación propia como leída (no usar `/leer`). |
+| Notificaciones | `GET /api/notificaciones` | Autenticado | `200` con un arreglo de notificaciones propias. Sin `leida` devuelve todas. Acepta `leida=true` o `leida=false`, con `400` para un filtro inválido y `401` sin sesión válida. |
+| Notificaciones | `PUT /api/notificaciones/{id}/leida` | Autenticado (destinatario) | Sin cuerpo. `200` con la proyección de la notificación leída, aunque ya estuviera leída. `401` sin sesión válida, `403` si es ajena y `404` si no existe. |
 | Usuarios (Admin) | `GET /api/usuarios` | Administrador | Lista usuarios con `id`, `nombre`, `correo`, `rol` y `activo` (sin hashes ni tokens). |
 | Usuarios (Admin) | `PUT /api/usuarios/{id}/rol` | Administrador | Cuerpo `{ rol }`. Cambia rol del usuario. |
 | Usuarios (Admin) | `PUT /api/usuarios/{id}/estado` | Administrador | Cuerpo `{ activo }`. Desactiva o reactiva usuario; el servidor rechaza la autodesactivación (`usuario.id === id`). |
@@ -125,6 +125,19 @@ Proyección verificada de lectura y operación (`ReservasController.Proyectar`):
 `DocumentosController` proyecta cada elemento de `GET` y el objeto directo de `POST` como `{ id, nombreOriginal, tipo, tamanoBytes, fechaSubidaUtc, usuarioId, eliminado }`. Ambos identificadores son GUID y `fechaSubidaUtc` se interpreta como UTC, incluido el valor leído de SQL Server sin sufijo `Z`. Las cuatro operaciones requieren Bearer y devuelven `401` cuando falta una sesión válida.
 
 El servidor requiere contenido no vacío, un nombre recortado de hasta 260 caracteres sin rutas ni caracteres de control y un tipo declarado de hasta 200 caracteres sin controles. El navegador asigna un tipo genérico al construir el multipart si el archivo seleccionado carece de tipo. El límite de tamaño lo determina `Documentos:TamanioMaximoBytes`, con 10 MiB predeterminados y confirmados en el contenedor local del Bloque 09. La pantalla presenta el rechazo `413` del servidor para respetar la configuración de cada despliegue. El recorrido y los resultados figuran en el [plan del Bloque 09](ReservaX_Plan_Frontend.md#09-documentos).
+
+### Bandeja y preferencia de correo
+
+`NotificacionesController` devuelve `{ id, tipo, mensaje, leida, fechaCreacion, leidaEn }`. `id` es un GUID serializado como texto, `tipo` y `mensaje` son cadenas, `leida` es un booleano, `fechaCreacion` es un instante UTC y `leidaEn` es un instante UTC o `null` mientras la notificación siga sin leer. Las fechas ISO 8601 pueden llegar sin `Z` desde SQL Server o con `Z` al registrar la lectura. El cliente interpreta como UTC el valor sin sufijo y lo presenta en `America/Santo_Domingo`. El servidor ordena por fecha de creación descendente y por ID en empates. El marcado conserva la primera fecha de lectura.
+
+| `tipo` | Destinatario |
+| --- | --- |
+| `SolicitudPermisoCreada` | Cada administrador activo |
+| `SolicitudPermisoAprobada` | Solicitante de permiso |
+| `SolicitudPermisoRechazada` | Solicitante de permiso |
+| `ReservaConfirmada` | Propietario de la reserva |
+
+`PreferenciaNotificacionesController` opera sobre el usuario de la sesión. El DTO de escritura distingue `false` de un valor ausente o nulo. La preferencia se aplica al correo de nuevas notificaciones y conserva la entrega interna, la cola existente y los correos de activación y recuperación. La evidencia del recorrido figura en el [plan del Bloque 10](ReservaX_Plan_Frontend.md#10-notificaciones-y-preferencia-de-correo).
 
 ---
 
