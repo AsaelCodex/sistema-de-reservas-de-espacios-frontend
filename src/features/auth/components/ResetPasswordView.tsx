@@ -44,6 +44,11 @@ export function ResetPasswordView() {
   const montadoRef = useRef(true)
   const operacionIdRef = useRef(0)
 
+  const correoInputRef = useRef<HTMLInputElement | null>(null)
+  const codigoInputRef = useRef<HTMLInputElement | null>(null)
+  const contrasenaInputRef = useRef<HTMLInputElement | null>(null)
+  const confirmacionInputRef = useRef<HTMLInputElement | null>(null)
+
   useEffect(() => {
     montadoRef.current = true
     return () => {
@@ -74,6 +79,25 @@ export function ResetPasswordView() {
   const errorContrasena = errorContrasenaLocal ?? errorContrasenaServidor
   const errorConfirmacion = errorConfirmacionLocal
 
+  useEffect(() => {
+    if (enviando || !errorRestablecimiento) {
+      return
+    }
+    if (errorCorreoServidor) {
+      correoInputRef.current?.focus()
+    } else if (errorCodigoServidor) {
+      codigoInputRef.current?.focus()
+    } else if (errorContrasenaServidor) {
+      contrasenaInputRef.current?.focus()
+    }
+  }, [
+    enviando,
+    errorRestablecimiento,
+    errorCorreoServidor,
+    errorCodigoServidor,
+    errorContrasenaServidor,
+  ])
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
@@ -103,12 +127,23 @@ export function ResetPasswordView() {
     setErrorContrasenaLocal(contrasenaFaltante)
     setErrorConfirmacionLocal(confirmacionInvalida)
 
-    if (
-      correoFaltante ||
-      codigoFaltante ||
-      contrasenaFaltante ||
-      confirmacionInvalida
-    ) {
+    if (correoFaltante) {
+      correoInputRef.current?.focus()
+      return
+    }
+
+    if (codigoFaltante) {
+      codigoInputRef.current?.focus()
+      return
+    }
+
+    if (contrasenaFaltante) {
+      contrasenaInputRef.current?.focus()
+      return
+    }
+
+    if (confirmacionInvalida) {
+      confirmacionInputRef.current?.focus()
       return
     }
 
@@ -161,8 +196,7 @@ export function ResetPasswordView() {
           <p className="auth-brand">ReservaX · ITLA</p>
           <h1 id="restablecer-titulo">Restablecer contraseña</h1>
           <p className="auth-subtitle">
-            Ingresa tu correo, el código de recuperación de un solo uso y tu nueva
-            contraseña (RF-CA-10, RF-CA-11, RF-CA-12).
+            Ingresa tu correo electrónico, el código recibido y define tu nueva contraseña.
           </p>
         </header>
 
@@ -172,10 +206,9 @@ export function ResetPasswordView() {
               <strong>Contraseña actualizada:</strong> {mensajeExitoso}
             </div>
 
-            <div className="alert alert-info">
-              <strong>Sesiones anteriores revocadas:</strong> Cualquier sesión abierta antes
-              del restablecimiento dejó de ser válida (RF-CA-12). Inicia sesión con tu nueva
-              contraseña.
+            <div className="auth-step-box">
+              <strong>Siguiente paso:</strong> Tus sesiones anteriores fueron cerradas por
+              seguridad. Inicia sesión con tu nueva contraseña.
             </div>
 
             <div className="auth-actions-stack">
@@ -184,7 +217,7 @@ export function ResetPasswordView() {
                 className="btn-primary btn-link-block"
                 onClick={(event) => handleNav(event, '/login')}
               >
-                Volver a iniciar sesión
+                Ir a iniciar sesión
               </a>
             </div>
           </div>
@@ -210,6 +243,7 @@ export function ResetPasswordView() {
               <div className="form-field">
                 <label htmlFor="restablecer-correo">Correo electrónico</label>
                 <input
+                  ref={correoInputRef}
                   id="restablecer-correo"
                   name="correo"
                   type="email"
@@ -237,6 +271,7 @@ export function ResetPasswordView() {
               <div className="form-field">
                 <label htmlFor="restablecer-codigo">Código de recuperación</label>
                 <input
+                  ref={codigoInputRef}
                   id="restablecer-codigo"
                   name="codigo"
                   type="text"
@@ -261,8 +296,8 @@ export function ResetPasswordView() {
                   }
                 />
                 <p id="restablecer-codigo-ayuda" className="field-hint">
-                  Código de 6 dígitos recibido por correo (incluye ceros iniciales si los
-                  tiene).
+                  Código de 6 dígitos recibido por correo. Escríbelo tal como aparece,
+                  incluidos ceros iniciales.
                 </p>
                 {errorCodigo && (
                   <p id="restablecer-codigo-error" className="field-error" role="alert">
@@ -272,8 +307,9 @@ export function ResetPasswordView() {
               </div>
 
               <div className="form-field">
-                <label htmlFor="restablecer-contrasena-nueva">Contraseña nueva</label>
+                <label htmlFor="restablecer-contrasena-nueva">Nueva contraseña</label>
                 <input
+                  ref={contrasenaInputRef}
                   id="restablecer-contrasena-nueva"
                   name="contrasenaNueva"
                   type="password"
@@ -295,8 +331,8 @@ export function ResetPasswordView() {
                   }
                 />
                 <p id="restablecer-contrasena-ayuda" className="field-hint">
-                  Mínimo 8 caracteres, incluyendo letras y números, y distinta de la anterior
-                  (RF-CA-14).
+                  Debe tener al menos 8 caracteres, incluir letras y números, y ser distinta
+                  de la anterior.
                 </p>
                 {errorContrasena && (
                   <p
@@ -311,9 +347,10 @@ export function ResetPasswordView() {
 
               <div className="form-field">
                 <label htmlFor="restablecer-confirmacion">
-                  Confirmar contraseña nueva
+                  Confirmar nueva contraseña
                 </label>
                 <input
+                  ref={confirmacionInputRef}
                   id="restablecer-confirmacion"
                   name="confirmacionContrasena"
                   type="password"
@@ -344,7 +381,7 @@ export function ResetPasswordView() {
               </div>
 
               <button type="submit" className="btn-primary" disabled={enviando}>
-                {enviando ? 'Actualizando contraseña...' : 'Restablecer contraseña'}
+                {enviando ? 'Guardando contraseña...' : 'Restablecer contraseña'}
               </button>
             </form>
 

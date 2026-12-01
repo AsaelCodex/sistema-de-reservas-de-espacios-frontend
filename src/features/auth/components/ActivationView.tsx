@@ -91,11 +91,18 @@ export function ActivationView({ search = '' }: ActivationViewProps) {
   const [errorReenvio, setErrorReenvio] = useState<ErrorActivacionClasificado | null>(null)
   const [errorCorreoLocal, setErrorCorreoLocal] = useState<string | null>(null)
   const reenviandoRef = useRef(false)
+  const correoInputRef = useRef<HTMLInputElement | null>(null)
 
   const errorCorreoServidor = errorReenvio
     ? obtenerErrorCampo(errorReenvio.fieldErrors, ['correo', 'email'])
     : null
   const errorCorreo = errorCorreoLocal ?? errorCorreoServidor
+
+  useEffect(() => {
+    if (!reenviando && errorReenvio && errorCorreoServidor) {
+      correoInputRef.current?.focus()
+    }
+  }, [reenviando, errorReenvio, errorCorreoServidor])
 
   async function handleConfirmarActivacion() {
     if (!tokenEnUrl || tokenEnCursoRef.current === tokenEnUrl) {
@@ -147,6 +154,7 @@ export function ActivationView({ search = '' }: ActivationViewProps) {
     setErrorCorreoLocal(correoFaltante)
 
     if (correoFaltante) {
+      correoInputRef.current?.focus()
       return
     }
 
@@ -185,17 +193,19 @@ export function ActivationView({ search = '' }: ActivationViewProps) {
       <section className="auth-card" aria-labelledby="activar-titulo">
         <header className="auth-header">
           <p className="auth-brand">ReservaX · ITLA</p>
-          <h1 id="activar-titulo">Activación de cuenta</h1>
+          <h1 id="activar-titulo">Activar cuenta</h1>
           <p className="auth-subtitle">
-            Confirma el enlace recibido en tu correo o solicita un nuevo enlace de
-            activación.
+            {tokenEnUrl && !mensajeActivacionExitosa
+              ? 'Confirma la activación de tu cuenta para comenzar a usar ReservaX.'
+              : 'Solicita un nuevo enlace de activación si el anterior venció o no lo recibiste.'}
           </p>
         </header>
 
         {mensajeActivacionExitosa && (
           <div className="auth-result" data-testid="activacion-exitosa">
             <div className="alert alert-success" role="status">
-              <strong>Cuenta activada:</strong> {mensajeActivacionExitosa}
+              <strong>Cuenta activada:</strong> {mensajeActivacionExitosa} Ya puedes iniciar
+              sesión con tu correo y contraseña.
             </div>
             <div className="auth-actions-stack">
               <a
@@ -203,7 +213,7 @@ export function ActivationView({ search = '' }: ActivationViewProps) {
                 className="btn-primary btn-link-block"
                 onClick={(event) => handleNav(event, '/login')}
               >
-                Iniciar sesión ahora
+                Ir a iniciar sesión
               </a>
             </div>
           </div>
@@ -221,10 +231,9 @@ export function ActivationView({ search = '' }: ActivationViewProps) {
               </div>
             )}
 
-            <div className="alert alert-info">
-              <strong>Confirmación de activación:</strong> Para evitar que programas de
-              inspección de enlaces consuman tu token de un solo uso automáticamente,
-              confirma explícitamente la activación de tu cuenta.
+            <div className="auth-step-box">
+              Presiona el botón para confirmar y activar tu cuenta. Abrir o recargar esta
+              página no consume tu enlace automáticamente.
             </div>
 
             <button
@@ -234,7 +243,7 @@ export function ActivationView({ search = '' }: ActivationViewProps) {
               disabled={canjeando}
               data-testid="btn-confirmar-activacion"
             >
-              {canjeando ? 'Activando cuenta...' : 'Confirmar y activar mi cuenta'}
+              {canjeando ? 'Activando cuenta...' : 'Activar mi cuenta'}
             </button>
           </div>
         )}
@@ -252,10 +261,12 @@ export function ActivationView({ search = '' }: ActivationViewProps) {
         {!mensajeActivacionExitosa && (
           <div className="activation-resend-section">
             {tokenEnUrl && <hr className="auth-divider" />}
-            <h2 className="auth-section-title">Reenviar enlace de activación</h2>
+            <h2 className="auth-section-title">
+              {tokenEnUrl ? '¿Necesitas otro enlace?' : 'Reenviar enlace de activación'}
+            </h2>
             <p className="auth-section-desc">
-              Si tu enlace venció o necesitas uno nuevo, ingresa tu correo registrado. El
-              reenvío invalidará cualquier enlace anterior (RF-CA-17).
+              Ingresa tu correo electrónico para recibir un enlace nuevo. Al solicitarlo,
+              cualquier enlace anterior dejará de funcionar.
             </p>
 
             {mensajeReenvioExitoso && (
@@ -264,7 +275,8 @@ export function ActivationView({ search = '' }: ActivationViewProps) {
                 role="status"
                 data-testid="reenvio-exitoso"
               >
-                <strong>Solicitud procesada:</strong> {mensajeReenvioExitoso}
+                <strong>Solicitud procesada:</strong> {mensajeReenvioExitoso} Revisa tu correo
+                y abre el nuevo enlace para activar tu cuenta.
               </div>
             )}
 
@@ -287,6 +299,7 @@ export function ActivationView({ search = '' }: ActivationViewProps) {
               <div className="form-field">
                 <label htmlFor="activar-correo">Correo electrónico</label>
                 <input
+                  ref={correoInputRef}
                   id="activar-correo"
                   name="correo"
                   type="email"
@@ -311,7 +324,11 @@ export function ActivationView({ search = '' }: ActivationViewProps) {
                 )}
               </div>
 
-              <button type="submit" className="btn-secondary" disabled={reenviando}>
+              <button
+                type="submit"
+                className={tokenEnUrl ? 'btn-secondary' : 'btn-primary'}
+                disabled={reenviando}
+              >
                 {reenviando ? 'Enviando solicitud...' : 'Reenviar enlace de activación'}
               </button>
             </form>

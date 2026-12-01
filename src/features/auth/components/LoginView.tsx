@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { navigateTo } from '../../../app/router.ts'
 import { useAuth } from '../AuthContext.ts'
 import { clasificarErrorLogin, type ErrorLoginClasificado } from '../types/auth.ts'
@@ -36,6 +36,8 @@ export function LoginView() {
   const [errorContraseñaLocal, setErrorContraseñaLocal] = useState<string | null>(null)
 
   const enviandoRef = useRef(false)
+  const correoInputRef = useRef<HTMLInputElement | null>(null)
+  const contraseñaInputRef = useRef<HTMLInputElement | null>(null)
 
   const errorCorreoServidor = errorLogin
     ? obtenerErrorCampo(errorLogin.fieldErrors, ['correo', 'email'])
@@ -46,6 +48,17 @@ export function LoginView() {
 
   const errorCorreo = errorCorreoLocal ?? errorCorreoServidor
   const errorContraseña = errorContraseñaLocal ?? errorContraseñaServidor
+
+  useEffect(() => {
+    if (enviando || !errorLogin) {
+      return
+    }
+    if (errorCorreoServidor) {
+      correoInputRef.current?.focus()
+    } else if (errorContraseñaServidor) {
+      contraseñaInputRef.current?.focus()
+    }
+  }, [enviando, errorLogin, errorCorreoServidor, errorContraseñaServidor])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -62,7 +75,13 @@ export function LoginView() {
     setErrorCorreoLocal(correoFaltante)
     setErrorContraseñaLocal(contraseñaFaltante)
 
-    if (correoFaltante || contraseñaFaltante) {
+    if (correoFaltante) {
+      correoInputRef.current?.focus()
+      return
+    }
+
+    if (contraseñaFaltante) {
+      contraseñaInputRef.current?.focus()
       return
     }
 
@@ -82,6 +101,14 @@ export function LoginView() {
     }
   }
 
+  function handleNav(event: MouseEvent<HTMLAnchorElement>, path: string) {
+    if (!esEnlaceNormal(event)) {
+      return
+    }
+    event.preventDefault()
+    navigateTo(path)
+  }
+
   return (
     <main className="auth-layout">
       <section className="auth-card" aria-labelledby="login-titulo">
@@ -89,7 +116,7 @@ export function LoginView() {
           <p className="auth-brand">ReservaX · ITLA</p>
           <h1 id="login-titulo">Iniciar sesión</h1>
           <p className="auth-subtitle">
-            Ingresa con tu cuenta institucional para acceder al sistema de reservas.
+            Accede con tu cuenta institucional para gestionar tus reservas.
           </p>
         </header>
 
@@ -109,8 +136,8 @@ export function LoginView() {
             role="status"
             data-alert-type="confirmacion_cambio_contrasena"
           >
-            <strong>Contraseña actualizada:</strong> {confirmacionLogin} Todas las
-            sesiones anteriores fueron cerradas; inicia sesión con tu nueva contraseña.
+            <strong>Contraseña actualizada:</strong> {confirmacionLogin} Tus sesiones
+            anteriores fueron cerradas; inicia sesión con tu nueva contraseña.
           </div>
         )}
 
@@ -121,7 +148,7 @@ export function LoginView() {
             data-alert-type="sesion_expirada"
           >
             <strong>Sesión expirada:</strong> Tu sesión anterior dejó de ser válida. Inicia
-            sesión nuevamente.
+            sesión nuevamente para continuar.
           </div>
         )}
 
@@ -144,6 +171,7 @@ export function LoginView() {
           <div className="form-field">
             <label htmlFor="login-correo">Correo electrónico</label>
             <input
+              ref={correoInputRef}
               id="login-correo"
               name="correo"
               type="email"
@@ -171,6 +199,7 @@ export function LoginView() {
           <div className="form-field">
             <label htmlFor="login-contrasena">Contraseña</label>
             <input
+              ref={contraseñaInputRef}
               id="login-contrasena"
               name="contraseña"
               type="password"
@@ -194,11 +223,7 @@ export function LoginView() {
             )}
           </div>
 
-          <button
-            type="submit"
-            className="btn-primary"
-            disabled={enviando}
-          >
+          <button type="submit" className="btn-primary" disabled={enviando}>
             {enviando ? 'Verificando acceso...' : 'Iniciar sesión'}
           </button>
         </form>
@@ -209,45 +234,24 @@ export function LoginView() {
 
         <footer className="auth-footer-links" aria-label="Enlaces de acceso">
           <p>
-            ¿No tienes cuenta?{' '}
+            ¿Olvidaste tu contraseña?{' '}
             <a
-              href="/registro"
-              onClick={(event) => {
-                if (esEnlaceNormal(event)) {
-                  event.preventDefault()
-                  navigateTo('/registro')
-                }
-              }}
+              href="/recuperar-contrasena"
+              onClick={(event) => handleNav(event, '/recuperar-contrasena')}
             >
+              Recuperar contraseña
+            </a>
+          </p>
+          <p>
+            ¿No tienes cuenta?{' '}
+            <a href="/registro" onClick={(event) => handleNav(event, '/registro')}>
               Crear cuenta
             </a>
           </p>
           <p>
             ¿Tu cuenta aún no está activa?{' '}
-            <a
-              href="/activar"
-              onClick={(event) => {
-                if (esEnlaceNormal(event)) {
-                  event.preventDefault()
-                  navigateTo('/activar')
-                }
-              }}
-            >
+            <a href="/activar" onClick={(event) => handleNav(event, '/activar')}>
               Activar o reenviar enlace
-            </a>
-          </p>
-          <p>
-            ¿Olvidaste tu contraseña?{' '}
-            <a
-              href="/recuperar-contrasena"
-              onClick={(event) => {
-                if (esEnlaceNormal(event)) {
-                  event.preventDefault()
-                  navigateTo('/recuperar-contrasena')
-                }
-              }}
-            >
-              Recuperar contraseña
             </a>
           </p>
         </footer>
