@@ -6,6 +6,7 @@ import {
 } from '../permisosService.ts'
 import {
   formatearInstanteSantoDomingo,
+  formatearNombrePermisoVisible,
   PERMISO_CREAR_RESERVA,
   type ErrorPermisosClasificado,
   type EstadoSolicitudPermiso,
@@ -61,7 +62,7 @@ export function MyPermissionsView() {
       if (respuesta.solicitudes) {
         setSolicitudes(respuesta.solicitudes)
         if (opciones.manual) {
-          setMensajeLista('Listado de solicitudes actualizado desde el servidor.')
+          setMensajeLista('Listado actualizado.')
         }
         return
       }
@@ -156,49 +157,25 @@ export function MyPermissionsView() {
   }
 
   return (
-    <section className="page-card" aria-labelledby="permisos-titulo">
-      <header className="page-header">
-        <p className="page-eyebrow">Mis permisos · Gestión de permisos del Core</p>
-        <h1 id="permisos-titulo">Solicitudes de permisos</h1>
-        <p className="page-description">
-          Solicita el permiso de negocio <code>{PERMISO_CREAR_RESERVA}</code> y consulta el
-          estado de tus solicitudes registradas (RF-GP-01, RF-GP-02, RF-GP-05). Una
-          solicitud de permiso es independiente de una reserva de espacio.
+    <div className="page-stack" aria-labelledby="permisos-titulo">
+      <header className="page-intro">
+        <h1 id="permisos-titulo">Solicitudes para crear reservas</h1>
+        <p className="page-subtitle">
+          Solicita autorización para reservar espacios y consulta tus solicitudes.
         </p>
       </header>
 
-      <div
-        className="alert alert-info"
-        role="note"
-        data-testid="aviso-alcance-permisos"
+      <section
+        className="surface-panel"
+        aria-labelledby="permisos-solicitar-titulo"
       >
-        <strong>Nota sobre capacidades efectivas y contrato de lectura:</strong> La
-        identidad devuelta por <code>GET /api/usuarios/yo</code> no expone el catálogo de
-        permisos otorgados, por lo que este listado representa el historial de tus
-        solicitudes de permiso y no sustituye la verificación de autorización que realiza
-        el servidor en cada operación (RD-06). La proyección actual del listado (
-        <code>id</code>, <code>solicitanteId</code>, <code>permiso</code>,{' '}
-        <code>estado</code> y <code>creadaEn</code>) tampoco incluye motivo de rechazo,
-        resolutor ni fecha de resolución.
-      </div>
-
-      <section aria-labelledby="permisos-solicitar-titulo">
-        <h2 id="permisos-solicitar-titulo" className="auth-section-title">
-          Solicitar permiso para crear reservas
-        </h2>
-        <p className="auth-section-desc">
-          Envía una solicitud para el permiso <code>{PERMISO_CREAR_RESERVA}</code>. Toda
-          solicitud nace en estado <code>Pendiente</code> hasta que un Administrador
-          distinto del solicitante la resuelva.
-        </p>
-
         {mensajeCreacion && (
           <div
             className="alert alert-success"
             role="status"
             data-testid="alerta-exito-crear-permiso"
           >
-            <strong>Solicitud registrada:</strong> {mensajeCreacion}
+            <strong>Solicitud enviada:</strong> {mensajeCreacion}
           </div>
         )}
 
@@ -214,52 +191,43 @@ export function MyPermissionsView() {
         )}
 
         <form
-          className="permission-request-form"
+          className="permission-cta-box"
           onSubmit={handleSubmitCrearSolicitud}
           noValidate
           aria-busy={enviandoCreacion}
         >
-          <div className="form-field">
-            <label htmlFor="permiso-solicitado-input">Permiso del catálogo</label>
-            <input
-              id="permiso-solicitado-input"
-              name="permiso"
-              type="text"
-              readOnly
-              value={PERMISO_CREAR_RESERVA}
-              aria-describedby="permiso-solicitado-ayuda"
-            />
-            <p id="permiso-solicitado-ayuda" className="field-hint">
-              Único permiso del catálogo actual del Core: <code>CrearReserva</code>.
+          <div className="permission-cta-copy">
+            <h2 id="permisos-solicitar-titulo" className="auth-section-title">
+              Autorización para crear reservas
+            </h2>
+            <p className="page-description">
+              Si necesitas reservar espacios, envía una solicitud para que un
+              administrador la revise.
             </p>
           </div>
 
-          <div className="page-actions">
-            <button
-              type="submit"
-              className="btn-primary btn-inline"
-              disabled={enviandoCreacion}
-              data-testid="btn-solicitar-crear-reserva"
-            >
-              {enviandoCreacion
-                ? 'Enviando solicitud...'
-                : 'Solicitar permiso CrearReserva'}
-            </button>
-          </div>
+          <button
+            type="submit"
+            className="btn-primary btn-inline"
+            disabled={enviandoCreacion}
+            data-testid="btn-solicitar-crear-reserva"
+          >
+            {enviandoCreacion ? 'Enviando solicitud...' : 'Solicitar autorización'}
+          </button>
         </form>
       </section>
 
-      <hr className="auth-divider" />
-
-      <section aria-labelledby="permisos-listado-titulo">
+      <section
+        className="surface-panel"
+        aria-labelledby="permisos-listado-titulo"
+      >
         <div className="section-toolbar">
           <div>
             <h2 id="permisos-listado-titulo" className="auth-section-title">
-              Mis solicitudes registradas
+              Mis solicitudes
             </h2>
             <p className="auth-section-desc">
-              Datos consultados desde <code>GET /api/solicitudes-permisos/mias</code>. Las
-              fechas UTC se muestran en horario de <code>America/Santo_Domingo</code>.
+              Historial de tus solicitudes registradas.
             </p>
           </div>
 
@@ -273,8 +241,8 @@ export function MyPermissionsView() {
             data-testid="btn-actualizar-mis-permisos"
           >
             {actualizandoManual || cargandoLista
-              ? 'Actualizando listado...'
-              : 'Actualizar listado'}
+              ? 'Actualizando...'
+              : 'Actualizar'}
           </button>
         </div>
 
@@ -284,7 +252,7 @@ export function MyPermissionsView() {
             role="status"
             data-testid="alerta-lista-mis-permisos"
           >
-            <strong>Listado sincronizado:</strong> {mensajeLista}
+            {mensajeLista}
           </div>
         )}
 
@@ -306,7 +274,7 @@ export function MyPermissionsView() {
             aria-live="polite"
             data-testid="estado-carga-mis-permisos"
           >
-            Cargando tus solicitudes de permisos...
+            Cargando tus solicitudes...
           </div>
         ) : solicitudes.length === 0 ? (
           <div
@@ -314,32 +282,27 @@ export function MyPermissionsView() {
             role="status"
             data-testid="estado-vacio-mis-permisos"
           >
-            No tienes solicitudes de permisos registradas todavía.
+            Aún no has enviado solicitudes de autorización.
           </div>
         ) : (
           <div className="table-responsive" aria-busy={actualizandoManual}>
             <table
               className="data-table"
-              aria-label="Solicitudes de permiso propias"
+              aria-label="Mis solicitudes"
               data-testid="tabla-mis-permisos"
             >
               <thead>
                 <tr>
-                  <th scope="col">ID de solicitud</th>
                   <th scope="col">Permiso</th>
                   <th scope="col">Estado</th>
-                  <th scope="col">Creada en (Santo Domingo)</th>
-                  <th scope="col">ID de solicitante</th>
+                  <th scope="col">Fecha de solicitud</th>
                 </tr>
               </thead>
               <tbody>
                 {solicitudes.map((item) => (
                   <tr key={item.id} data-testid={`fila-mi-solicitud-${item.id}`}>
-                    <td data-label="ID de solicitud">
-                      <code>{item.id}</code>
-                    </td>
                     <td data-label="Permiso">
-                      <code>{item.permiso}</code>
+                      {formatearNombrePermisoVisible(item.permiso)}
                     </td>
                     <td data-label="Estado">
                       <span
@@ -349,13 +312,10 @@ export function MyPermissionsView() {
                         {item.estado}
                       </span>
                     </td>
-                    <td data-label="Creada en (Santo Domingo)">
+                    <td data-label="Fecha de solicitud">
                       <time dateTime={item.creadaEn}>
                         {formatearInstanteSantoDomingo(item.creadaEn)}
                       </time>
-                    </td>
-                    <td data-label="ID de solicitante">
-                      <code>{item.solicitanteId}</code>
                     </td>
                   </tr>
                 ))}
@@ -363,7 +323,17 @@ export function MyPermissionsView() {
             </table>
           </div>
         )}
+
+        <p
+          className="permission-history-note"
+          data-testid="aviso-alcance-permisos"
+        >
+          Este historial muestra únicamente tus solicitudes enviadas. Que una
+          solicitud aparezca como aplicada no garantiza por sí sola que el
+          permiso siga vigente; el sistema confirma tu acceso al crear cada
+          reserva.
+        </p>
       </section>
-    </section>
+    </div>
   )
 }

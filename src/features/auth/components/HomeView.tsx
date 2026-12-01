@@ -1,10 +1,91 @@
 import type { MouseEvent } from 'react'
-import {
-  DEFINICIONES_RUTAS,
-  navigateTo,
-  type AppRoute,
-} from '../../../app/router.ts'
+import { navigateTo, type AppRoute } from '../../../app/router.ts'
 import { useAuth } from '../AuthContext.ts'
+
+interface AccesoInicio {
+  readonly path: AppRoute
+  readonly titulo: string
+  readonly descripcion: string
+  readonly accion: string
+  readonly destacado?: boolean
+}
+
+const ACCESOS_PERSONALES: readonly AccesoInicio[] = [
+  {
+    path: '/reservas/nueva',
+    titulo: 'Nueva reserva',
+    descripcion: 'Solicita un espacio indicando fecha y horario.',
+    accion: 'Crear reserva',
+    destacado: true,
+  },
+  {
+    path: '/reservas',
+    titulo: 'Mis reservas',
+    descripcion: 'Consulta el estado de tus reservas o cancélalas cuando corresponda.',
+    accion: 'Ver reservas',
+  },
+  {
+    path: '/permisos',
+    titulo: 'Mis solicitudes',
+    descripcion: 'Solicita autorización para crear reservas y revisa tu historial.',
+    accion: 'Ir a solicitudes',
+  },
+  {
+    path: '/documentos',
+    titulo: 'Documentos',
+    descripcion: 'Sube, descarga y administra tus archivos adjuntos.',
+    accion: 'Abrir documentos',
+  },
+  {
+    path: '/notificaciones',
+    titulo: 'Notificaciones',
+    descripcion: 'Revisa los avisos sobre tus solicitudes y reservas.',
+    accion: 'Ver avisos',
+  },
+]
+
+const ACCESOS_ADMINISTRACION: readonly AccesoInicio[] = [
+  {
+    path: '/admin/reservas',
+    titulo: 'Gestión de reservas',
+    descripcion: 'Confirma, rechaza, cancela o finaliza reservas registradas.',
+    accion: 'Gestionar reservas',
+  },
+  {
+    path: '/admin/permisos',
+    titulo: 'Gestión de permisos',
+    descripcion: 'Revisa y resuelve solicitudes pendientes de autorización.',
+    accion: 'Revisar solicitudes',
+  },
+  {
+    path: '/admin/usuarios',
+    titulo: 'Usuarios',
+    descripcion: 'Administra roles, estado de cuentas y restablecimientos.',
+    accion: 'Administrar usuarios',
+  },
+  {
+    path: '/admin/correos',
+    titulo: 'Cola de correos',
+    descripcion: 'Supervisa el estado de envío de los correos del sistema.',
+    accion: 'Consultar cola',
+  },
+  {
+    path: '/admin/auditoria',
+    titulo: 'Auditoría',
+    descripcion: 'Consulta el historial de eventos administrativos registrados.',
+    accion: 'Ver auditoría',
+  },
+]
+
+function esEnlaceNormal(event: MouseEvent<HTMLAnchorElement>): boolean {
+  return (
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.shiftKey
+  )
+}
 
 export function HomeView() {
   const { usuario, esAdministrador } = useAuth()
@@ -13,82 +94,67 @@ export function HomeView() {
     return null
   }
 
-  const rutasDisponibles = DEFINICIONES_RUTAS.filter(
-    (ruta) =>
-      ruta.path !== '/' &&
-      (ruta.acceso === 'autenticada' ||
-        (ruta.acceso === 'administrativa' && esAdministrador))
-  )
-
   function handleIrRuta(event: MouseEvent<HTMLAnchorElement>, path: AppRoute) {
-    if (
-      event.button === 0 &&
-      !event.metaKey &&
-      !event.altKey &&
-      !event.ctrlKey &&
-      !event.shiftKey
-    ) {
+    if (esEnlaceNormal(event)) {
       event.preventDefault()
       navigateTo(path)
     }
   }
 
+  function renderAcceso(acceso: AccesoInicio) {
+    return (
+      <a
+        key={acceso.path}
+        href={acceso.path}
+        className={`quick-link-card${acceso.destacado ? ' quick-link-card-featured' : ''}`}
+        onClick={(event) => handleIrRuta(event, acceso.path)}
+      >
+        <span className="quick-link-title">{acceso.titulo}</span>
+        <span className="quick-link-desc">{acceso.descripcion}</span>
+        <span className="quick-link-cta" aria-hidden="true">
+          {acceso.accion} →
+        </span>
+      </a>
+    )
+  }
+
   return (
-    <section className="page-card" aria-labelledby="panel-titulo">
-      <header className="page-header">
-        <p className="page-eyebrow">Inicio · Identidad verificada</p>
-        <h1 id="panel-titulo">Panel principal</h1>
-        <p className="page-description">
-          Identidad y rol confirmados por <code>GET /api/usuarios/yo</code> para la
-          sesión activa en memoria.
+    <div className="page-stack" aria-labelledby="panel-titulo">
+      <header className="page-intro">
+        <div className="page-intro-row">
+          <h1 id="panel-titulo" data-testid="panel-usuario-nombre">
+            Hola, {usuario.nombre}
+          </h1>
+          <span className="role-badge" data-testid="panel-usuario-rol">
+            {usuario.rol === 'Estandar' ? 'Estándar' : usuario.rol}
+          </span>
+        </div>
+        <p className="page-subtitle">
+          {esAdministrador
+            ? 'Accede rápidamente a tus reservas y a las herramientas de administración.'
+            : 'Elige una opción para gestionar tus reservas, solicitudes y notificaciones.'}
         </p>
       </header>
 
-      <dl className="profile-summary" aria-label="Datos del usuario autenticado">
-        <div className="profile-row">
-          <dt>Identificador</dt>
-          <dd data-testid="panel-usuario-id">
-            <code>{usuario.id}</code>
-          </dd>
+      <section className="home-section" aria-labelledby="accesos-personales-titulo">
+        <h2 id="accesos-personales-titulo" className="home-section-title">
+          Accesos rápidos
+        </h2>
+        <div className="quick-links-grid" data-testid="accesos-rapidos-personales">
+          {ACCESOS_PERSONALES.map(renderAcceso)}
         </div>
-        <div className="profile-row">
-          <dt>Nombre</dt>
-          <dd data-testid="panel-usuario-nombre">{usuario.nombre}</dd>
-        </div>
-        <div className="profile-row">
-          <dt>Correo</dt>
-          <dd data-testid="panel-usuario-correo">{usuario.correo}</dd>
-        </div>
-        <div className="profile-row">
-          <dt>Rol</dt>
-          <dd data-testid="panel-usuario-rol">
-            <span className="role-badge">{usuario.rol}</span>
-          </dd>
-        </div>
-      </dl>
+      </section>
 
-      <div className="module-grid-section">
-        <h2 className="section-title">Secciones declaradas</h2>
-        <div className="module-grid">
-          {rutasDisponibles.map((ruta) => (
-            <article key={ruta.path} className="module-card">
-              <div className="module-card-header">
-                <h3>
-                  <a
-                    href={ruta.path}
-                    className="module-card-link"
-                    onClick={(event) => handleIrRuta(event, ruta.path)}
-                  >
-                    {ruta.titulo}
-                  </a>
-                </h3>
-                <span className="module-badge">{ruta.bloquePlan}</span>
-              </div>
-              <p className="module-card-desc">{ruta.descripcion}</p>
-            </article>
-          ))}
-        </div>
-      </div>
-    </section>
+      {esAdministrador && (
+        <section className="home-section" aria-labelledby="accesos-admin-titulo">
+          <h2 id="accesos-admin-titulo" className="home-section-title">
+            Administración
+          </h2>
+          <div className="quick-links-grid" data-testid="accesos-rapidos-admin">
+            {ACCESOS_ADMINISTRACION.map(renderAcceso)}
+          </div>
+        </section>
+      )}
+    </div>
   )
 }
