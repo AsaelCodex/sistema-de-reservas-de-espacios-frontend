@@ -27,8 +27,8 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | 09 | `feature/frontend-documents` | Subida, listado, descarga y eliminación | 01 y extensión del cliente HTTP | Validado |
 | 10 | `feature/frontend-notifications` | Bandeja y preferencia de correo | 04, 05 y 07 para eventos reales | Validado |
 | 11 | `feature/frontend-users-admin` | Usuarios, roles, estado y acción de recuperación | 01 | Validado |
-| 12 | `feature/frontend-mail-queue` | Consulta administrativa de correos | 01 y datos de 02/03/10 | Pendiente |
-| 13 | `feature/frontend-reports` | Reportes Core y negocio con fechas | 05 y 07 para datos verificables | Pendiente |
+| 12 | `feature/frontend-mail-queue` | Consulta administrativa de correos | 01 y datos de 02/03/10 | Validado e integrado en `main` |
+| 13 | `feature/frontend-reports` | Reportes Core y negocio con fechas | 05 y 07 para datos verificables | Validado |
 
 Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completos y revisables; no exige construir primero todo el diseño visual ni generar carpetas vacías para todos los módulos.
 
@@ -373,6 +373,17 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 **Aceptación:** datos de prueba conocidos producen grupos y totales esperados; cambiar fechas modifica resultados; sin datos se presenta estado vacío; una petición anterior lenta no sobreescribe el rango más reciente.
 
+**Estado**. Validado.
+
+- **Contrato contrastado**. Backend local `5118e18`. Se revisaron el controlador, las proyecciones Core, `RangoFechasReporte`, los dos servicios y las consultas agregadas de ambos repositorios. Las pruebas vigentes de controlador, HTTP, servicios y persistencia documentan el alcance por rol, los límites inclusivos, los extremos de calendario y el redondeo con precisión de ticks. Véase el [contrato HTTP](contrato-api-frontend.md#reportes).
+- **API real**. El recorrido creó solicitudes y reservas de dos cuentas temporales exclusivamente por HTTP y comparó los totales de Administrador con la línea base. Comprobó una solicitud propia por cuenta y dos adicionales en el total global, una reserva propia de 1,25 h y un grupo global de dos reservas con 1,26 h y 0,63 h de media. Comprobó ambos extremos del rango de reservas, un rango de un día UTC, los estados incluidos y excluidos, un vacío y los códigos `400` y `401`. Conservó siete dígitos en los horarios y verificó los casos de 18 segundos y 17,9999999 segundos alrededor del punto medio de redondeo. Las cuentas temporales quedaron desactivadas mediante la API.
+- **Chrome y API real**. Se comprobó la protección de acceso directo, los alcances personal y global, los valores renderizados, la conservación del rango aplicado mientras se editan las fechas, el mensaje vacío, el foco de validación con Enter, el foco visible de la tabla con Tab y la presentación a 390 px.
+- **Pruebas simuladas**. El ejecutor de Node cubre rutas y parámetros exactos, fechas, DTOs inválidos, vacíos, unidades, totales, duplicados, consultas sustituidas, aislamiento de sesiones, `400`, `401`, `403`, red y sanitización de `500`.
+- **Verificación local**. `npm test` (97 pruebas aprobadas), `npm run lint` y `npm run build`.
+- **Límites**. El recorrido real crea solicitudes en el día UTC vigente. El comportamiento alrededor de medianoche y el extremo `9999-12-31` se contrastaron con las pruebas del backend. Las respuestas demoradas, `403`, fallos de red y `5xx` se cubrieron mediante simulaciones.
+
+**Recorrido manual**. Inicia sesión con una cuenta Estándar con solicitudes y reservas conocidas y abre `/reportes`. Selecciona cada reporte y consulta un período que incluya los datos. Edita las fechas y comprueba que la tabla mantiene el rango aplicado hasta enviar otra consulta. Consulta un rango sin registros y repite con Administrador para verificar el alcance global. Navega con Tab y Enter y repite a 390 px. El recorrido reproducible es `node tests/reportes.browser.mjs`, con Vite en 5173, Chrome con depuración en 9241 y la API Docker local en 5137 con salida a archivos `.eml`.
+
 ## Pendientes de backend y decisiones compartidas
 
 | Tema | Evidencia o limitación | Consecuencia |
@@ -397,4 +408,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Publicar el PR del Bloque 12 (Cola de correos) desde `feature/frontend-mail-queue`. Tras su merge y la actualización de `main`, comenzar el Bloque 13 (Reportes).
+Publicar el PR del Bloque 13 (Reportes) desde `feature/frontend-reports`. Tras su merge y la actualización de `main`, realizar la revisión de cierre del frontend. Revisar el estado de los 13 bloques, contrastar los requisitos pendientes con la documentación vigente y verificar el recorrido integrado.

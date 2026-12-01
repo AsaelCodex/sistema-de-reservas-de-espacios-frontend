@@ -160,6 +160,21 @@ RF-NOT-11, RD-06 y RD-08. `CorreosController` proyecta ambos GET con el mismo ob
 
 El listado ordena por creación descendente y luego por identificador. Los GET devuelven exclusivamente los metadatos indicados. La pantalla usa un mensaje local para el `404` del detalle. El estado `Enviado` acredita que se completó el transporte del servidor, que puede consistir en escribir un archivo `.eml`. La recepción en el buzón queda fuera del alcance del estado.
 
+### Reportes
+
+RF-REP-01 a RF-REP-05, RF-NEG-08, RD-06 y RD-07. `ReportesController` valida la sesión Bearer y obtiene de ella el actor. Ambos reportes son globales para Administrador y propios para Estándar. El filtro de propietario se aplica antes de agrupar.
+
+Ambos GET requieren `desde` y `hasta` en formato exacto `YYYY-MM-DD`, fechas reales entre `0001-01-01` y `9999-12-31` y `desde <= hasta`. Ambos límites son inclusivos y el servidor admite rangos de un solo día. No se identificó un máximo adicional de días. El `200` incluye las mismas cadenas de fecha.
+
+| Endpoint | JSON de respuesta `200` y significado |
+| --- | --- |
+| `solicitudes-por-estado` | `{ desde, hasta, grupos: [{ estado, cantidad }], total }`. Filtra `CreadaEn` desde medianoche UTC hasta la medianoche UTC posterior a Hasta (exclusiva, excepto en el máximo de calendario). Agrupa por el estado actual `Pendiente`, `Aprobada`, `Rechazada` o `Aplicada` en orden del enum. Las cantidades y el total son enteros. |
+| `reservas-por-espacio` | `{ desde, hasta, grupos: [{ espacio, cantidadReservas, horasTotales, duracionPromedioHoras }], totalReservas, totalHoras }`. Filtra por `Reserva.Fecha` como fecha de calendario y solo incluye `Confirmada` y `Finalizada`. Agrupa por espacio normalizado y ordena por nombre. Las cantidades son enteros. Los campos de duración son números en horas decimales. |
+
+El servidor omite grupos sin registros. En un período vacío devuelve `grupos: []` y los totales en cero. Para reservas, suma diferencias de horario con precisión de ticks de 100 ns, calcula la media por espacio y redondea horas y medias a dos decimales con punto medio alejándose de cero. El total de horas se redondea a partir de la duración acumulada, por lo que puede diferir de la suma de los valores ya redondeados por espacio. La proyección no incluye un promedio global.
+
+El controlador devuelve `400` por fechas ausentes o inválidas con `{ mensaje }`, `401` sin sesión válida, `403` si el actor es inválido y contempla `500` en su rama de error. El cliente común conserva la sesión ante `403`, invalida solo el token de la petición ante `401` y sanitiza los `5xx`.
+
 ---
 
 ## 6. Diferencias documentadas y alcances pendientes de backend

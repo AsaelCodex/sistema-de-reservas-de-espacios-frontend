@@ -28,6 +28,7 @@ import { MyReservationsView } from './features/reservas/components/MyReservation
 import { NewReservationView } from './features/reservas/components/NewReservationView.tsx'
 import { AdminUsersView } from './features/usuarios/components/AdminUsersView.tsx'
 import { AdminMailQueueView } from './features/correos/AdminMailQueueView.tsx'
+import { ReportsView } from './features/reportes/ReportsView.tsx'
 
 function App() {
   const { status, usuario } = useAuth()
@@ -86,6 +87,8 @@ function App() {
       contenido = <AdminUsersView />
     } else if (rutaEfectiva === '/admin/correos') {
       contenido = <AdminMailQueueView />
+    } else if (rutaEfectiva === '/reportes') {
+      contenido = <ReportsView key={usuario.rol} />
     } else if (definicion) {
       contenido = <PendingRouteView definicion={definicion} />
     }
