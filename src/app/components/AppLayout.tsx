@@ -1,4 +1,11 @@
-import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
 import { useAuth } from '../../features/auth/AuthContext.ts'
 import {
   navigateTo,
@@ -12,6 +19,10 @@ export interface AppLayoutProps {
   readonly children: ReactNode
 }
 
+const DESKTOP_MEDIA_QUERY = '(min-width: 960px)'
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
 function esEnlaceNormal(event: MouseEvent<HTMLAnchorElement>): boolean {
   return (
     event.button === 0 &&
@@ -22,10 +33,85 @@ function esEnlaceNormal(event: MouseEvent<HTMLAnchorElement>): boolean {
   )
 }
 
+function formatearRolVisible(rol: string): string {
+  return rol === 'Estandar' ? 'Estándar' : rol
+}
+
 export function AppLayout({ rutaActual, children }: AppLayoutProps) {
   const { usuario, cerrarSesion } = useAuth()
   const [cerrando, setCerrando] = useState(false)
+  const [menuAbierto, setMenuAbierto] = useState(false)
   const cerrandoRef = useRef(false)
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null)
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null)
+  const sidebarRef = useRef<HTMLElement | null>(null)
+
+  const cerrarMenu = useCallback((devolverFoco: boolean) => {
+    setMenuAbierto(false)
+    if (devolverFoco) {
+      window.requestAnimationFrame(() => {
+        menuButtonRef.current?.focus()
+      })
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!menuAbierto) {
+      return
+    }
+
+    const focusTimer = window.requestAnimationFrame(() => {
+      closeButtonRef.current?.focus()
+    })
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        cerrarMenu(true)
+        return
+      }
+
+      if (event.key !== 'Tab' || !sidebarRef.current) {
+        return
+      }
+
+      const focusables = Array.from(
+        sidebarRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+      ).filter((el) => el.offsetParent !== null)
+
+      if (focusables.length === 0) {
+        return
+      }
+
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      const active = document.activeElement
+
+      if (event.shiftKey && active === first) {
+        event.preventDefault()
+        last?.focus()
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault()
+        first?.focus()
+      }
+    }
+
+    const mediaQuery = window.matchMedia(DESKTOP_MEDIA_QUERY)
+    function handleMediaChange(event: MediaQueryListEvent) {
+      if (event.matches) {
+        setMenuAbierto(false)
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    mediaQuery.addEventListener('change', handleMediaChange)
+
+    return () => {
+      window.cancelAnimationFrame(focusTimer)
+      document.removeEventListener('keydown', handleKeyDown)
+      mediaQuery.removeEventListener('change', handleMediaChange)
+    }
+  }, [menuAbierto, cerrarMenu])
 
   if (!usuario) {
     return null
@@ -40,6 +126,7 @@ export function AppLayout({ rutaActual, children }: AppLayoutProps) {
     }
     cerrandoRef.current = true
     setCerrando(true)
+    setMenuAbierto(false)
     try {
       await cerrarSesion()
     } finally {
@@ -53,6 +140,9 @@ export function AppLayout({ rutaActual, children }: AppLayoutProps) {
       return
     }
     event.preventDefault()
+    if (menuAbierto) {
+      setMenuAbierto(false)
+    }
     navigateTo(path)
   }
 
@@ -75,21 +165,96 @@ export function AppLayout({ rutaActual, children }: AppLayoutProps) {
     )
   }
 
+  const rolVisible = formatearRolVisible(usuario.rol)
+
   return (
     <div className="app-shell">
-      <header className="app-topbar">
-        <div className="app-topbar-inner">
-          <div className="app-brand-group">
-            <a
-              href="/"
-              className="app-brand-link"
-              onClick={(event) => handleNavClick(event, '/')}
-            >
-              ReservaX · ITLA
-            </a>
-            <span className="app-session-note">Sesión en memoria</span>
+      <a href="#contenido-principal" className="skip-link">
+        Saltar al contenido principal
+      </a>
+
+      <header className="app-mobile-bar">
+        <button
+          ref={menuButtonRef}
+          type="button"
+          className="app-mobile-menu-btn"
+          aria-expanded={menuAbierto}
+          aria-controls="app-sidebar-nav"
+          aria-label={menuAbierto ? 'Cerrar menú de navegación' : 'Abrir menú de navegación'}
+          data-testid="btn-menu-movil"
+          onClick={() => setMenuAbierto((prev) => !prev)}
+        >
+          <span aria-hidden="true">☰</span>
+          <span>Menú</span>
+        </button>
+
+        <a
+          href="/"
+          className="app-brand-link"
+          onClick={(event) => handleNavClick(event, '/')}
+        >
+          <span className="app-brand-name">ReservaX</span>
+        </a>
+
+        <span className="role-badge app-mobile-role">{rolVisible}</span>
+      </header>
+
+      {menuAbierto && (
+        <button
+          type="button"
+          className="app-sidebar-backdrop"
+          aria-label="Cerrar menú de navegación"
+          tabIndex={-1}
+          onClick={() => cerrarMenu(true)}
+        />
+      )}
+
+      <aside
+        id="app-sidebar-nav"
+        ref={sidebarRef}
+        className={`app-sidebar${menuAbierto ? ' app-sidebar-open' : ''}`}
+        aria-label="Menú lateral"
+      >
+        <div className="app-sidebar-header">
+          <a
+            href="/"
+            className="app-brand-link"
+            onClick={(event) => handleNavClick(event, '/')}
+          >
+            <span className="app-brand-name">ReservaX</span>
+            <span className="app-brand-sub">Reservas institucionales · ITLA</span>
+          </a>
+
+          <button
+            ref={closeButtonRef}
+            type="button"
+            className="app-sidebar-close"
+            aria-label="Cerrar menú de navegación"
+            data-testid="btn-cerrar-menu-movil"
+            onClick={() => cerrarMenu(true)}
+          >
+            Cerrar
+          </button>
+        </div>
+
+        <nav className="app-nav" aria-label="Navegación principal">
+          <div className="nav-group">
+            <span className="nav-section-label">Mi espacio</span>
+            <ul className="nav-list">{rutasAutenticadas.map(renderEnlace)}</ul>
           </div>
 
+          {rutasAdministrativas.length > 0 && (
+            <div
+              className="nav-group nav-group-admin"
+              aria-label="Sección administrativa"
+            >
+              <span className="nav-section-label">Administración</span>
+              <ul className="nav-list">{rutasAdministrativas.map(renderEnlace)}</ul>
+            </div>
+          )}
+        </nav>
+
+        <div className="app-sidebar-footer">
           <div className="app-identity" aria-label="Usuario autenticado">
             <div className="app-identity-meta">
               <span className="app-user-name" data-testid="usuario-nombre">
@@ -100,31 +265,26 @@ export function AppLayout({ rutaActual, children }: AppLayoutProps) {
               </span>
             </div>
             <span className="role-badge" data-testid="usuario-rol">
-              {usuario.rol}
+              {rolVisible}
             </span>
-            <button
-              type="button"
-              className="btn-secondary btn-logout"
-              onClick={handleCerrarSesion}
-              disabled={cerrando}
-            >
-              {cerrando ? 'Cerrando sesión...' : 'Cerrar sesión'}
-            </button>
           </div>
+
+          <button
+            type="button"
+            className="btn-secondary btn-logout"
+            onClick={handleCerrarSesion}
+            disabled={cerrando}
+          >
+            {cerrando ? 'Cerrando sesión...' : 'Cerrar sesión'}
+          </button>
         </div>
+      </aside>
 
-        <nav className="app-nav" aria-label="Navegación principal">
-          <ul className="nav-list">{rutasAutenticadas.map(renderEnlace)}</ul>
-          {rutasAdministrativas.length > 0 && (
-            <div className="nav-admin-group" aria-label="Sección administrativa">
-              <span className="nav-section-label">Administración</span>
-              <ul className="nav-list">{rutasAdministrativas.map(renderEnlace)}</ul>
-            </div>
-          )}
-        </nav>
-      </header>
-
-      <main className="app-main">{children}</main>
+      <div className="app-content-column">
+        <main id="contenido-principal" className="app-main" tabIndex={-1}>
+          {children}
+        </main>
+      </div>
     </div>
   )
 }

@@ -203,6 +203,10 @@ export function LoginView() {
           </button>
         </form>
 
+        <p className="auth-session-hint" data-testid="nota-sesion-recarga">
+          Por seguridad, si recargas la página deberás iniciar sesión nuevamente.
+        </p>
+
         <footer className="auth-footer-links" aria-label="Enlaces de acceso">
           <p>
             ¿No tienes cuenta?{' '}
