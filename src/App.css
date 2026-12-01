@@ -1004,3 +1004,47 @@
     color: var(--text);
   }
 }
+.usuarios-lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.usuarios-lista li,
+.usuarios-dialogo {
+  border: 1px solid var(--color-border, #64748b);
+  border-radius: 0.75rem;
+  padding: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.usuarios-lista dl {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.usuarios-lista dt {
+  font-weight: 600;
+}
+
+.usuarios-lista dd {
+  margin: 0;
+}
+
+.usuarios-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.usuarios-dialogo {
+  width: min(28rem, calc(100% - 2rem));
+  background: var(--color-surface, Canvas);
+  color: var(--color-text, CanvasText);
+}
+
+.usuarios-dialogo::backdrop {
+  background: rgb(0 0 0 / 55%);
+}

@@ -111,14 +111,20 @@ Proyección verificada de lectura y operación (`ReservasController.Proyectar`):
 | Documentos | `DELETE /api/documentos/{id}` | Propietario o Administrador | Eliminación lógica (`204 No Content`). `403` por documento ajeno y `404` por documento inexistente o eliminado. |
 | Notificaciones | `GET /api/notificaciones` | Autenticado | `200` con un arreglo de notificaciones propias. Sin `leida` devuelve todas. Acepta `leida=true` o `leida=false`, con `400` para un filtro inválido y `401` sin sesión válida. |
 | Notificaciones | `PUT /api/notificaciones/{id}/leida` | Autenticado (destinatario) | Sin cuerpo. `200` con la proyección de la notificación leída, aunque ya estuviera leída. `401` sin sesión válida, `403` si es ajena y `404` si no existe. |
-| Usuarios (Admin) | `GET /api/usuarios` | Administrador | Lista usuarios con `id`, `nombre`, `correo`, `rol` y `activo` (sin hashes ni tokens). |
-| Usuarios (Admin) | `PUT /api/usuarios/{id}/rol` | Administrador | Cuerpo `{ rol }`. Cambia rol del usuario. |
-| Usuarios (Admin) | `PUT /api/usuarios/{id}/estado` | Administrador | Cuerpo `{ activo }`. Desactiva o reactiva usuario; el servidor rechaza la autodesactivación (`usuario.id === id`). |
-| Usuarios (Admin) | `PUT /api/usuarios/{id}/contrasena` | Administrador | Genera y encola código de recuperación. **Limitación RF-CA-13:** no invalida por sí mismo la contraseña anterior hasta canjear el código ni registra auditoría. |
+| Usuarios (Admin) | `GET /api/usuarios` | Administrador | `200` con arreglo de `{ id, nombre, correo, rol, activo }`. `id` es GUID, `rol` es `Administrador` o `Estandar` y `activo` es booleano. `401` sin sesión válida, `403` sin rol de administrador. |
+| Usuarios (Admin) | `PUT /api/usuarios/{id}/rol` | Administrador | Cuerpo `{ rol }` con `Administrador` o `Estandar` (el servicio ignora mayúsculas y espacios exteriores). `200` con `{ id, rol, mensaje }`, `400` por rol inválido o ausente, `401` sin sesión, `403` sin rol de administrador, `404` si el usuario no existe. |
+| Usuarios (Admin) | `PUT /api/usuarios/{id}/estado` | Administrador | Cuerpo `{ activo }` booleano obligatorio. `200` con `{ id, activo, mensaje }`, `400` si el valor falta o es inválido, `401` sin sesión, `403` sin rol de administrador o por autodesactivación, `404` si el usuario no existe. |
+| Usuarios (Admin) | `PUT /api/usuarios/{id}/contrasena` | Administrador | Sin cuerpo. `200` con `{ id, mensaje }` al solicitar el restablecimiento. `401` sin sesión, `403` sin rol de administrador y `404` si el usuario no existe. |
 | Cola de correos | `GET /api/correos` | Administrador | Lista correos en cola con destinatario, asunto, estado, intentos, creación, envío y último error público. |
 | Cola de correos | `GET /api/correos/{id}` | Administrador | Detalle de un correo en cola (sin cuerpo del mensaje). En `404` puede responder `{ error: "..." }`. |
 | Reportes | `GET /api/reportes/solicitudes-por-estado` | Autenticado | Query obligatoria `?desde=YYYY-MM-DD&hasta=YYYY-MM-DD` (`desde <= hasta`, días UTC). Devuelve grupos por estado y total (propios para Estándar, globales para Administrador). |
 | Reportes | `GET /api/reportes/reservas-por-espacio` | Autenticado | Query obligatoria `?desde=YYYY-MM-DD&hasta=YYYY-MM-DD` (fecha de calendario de reserva). Devuelve cantidad, horas totales, duración promedio por espacio y totales sobre reservas Confirmadas y Finalizadas. |
+
+### Administración de usuarios
+
+En el backend `5118e18`, `CambioRolService` permite cambiar el propio rol y conserva las sesiones. La autorización y `GET /api/usuarios/yo` consultan el rol vigente del usuario. `CambioEstadoService` revoca las sesiones al desactivar. Reactivar permite iniciar sesión de nuevo.
+
+`RestablecerContrasenaService` marca el restablecimiento forzado pendiente, revoca las sesiones, genera y encola un código y registra `ForzarRestablecimiento` en la misma transacción. El inicio de sesión rechaza la contraseña anterior mientras el restablecimiento esté pendiente. La interfaz informa que el correo se puso en cola. `RestablecerContrasenaTests` y `AuditoriaEventosPersistenciaTests` cubren el bloqueo, la revocación y el registro del evento en el código del servidor.
 
 ### Proyección y límites de documentos
 
@@ -146,5 +152,5 @@ El servidor requiere contenido no vacío, un nombre recortado de hasta 260 carac
 1. **Evolución respecto al estado histórico de `AGENTS.md` §3:** El backend actualizado sobre el que se planificó `docs/ReservaX_Plan_Frontend.md` ya incorpora endpoints para evaluación climática (`/api/reservas/{id}/evaluacion-climatica`), documentos (`/api/documentos`), notificaciones internas (`/api/notificaciones`), preferencia de correo (`/api/usuarios/yo/notificaciones-correo`), detalle de correo (`/api/correos/{id}`) y reportes (`/api/reportes/*`), los cuales figuraban como pendientes en la base histórica inicial.
 2. **Transporte de activación y URL pública (resuelto en Bloque 02):** La pantalla de React atiende `/activar?token=...` (sin interceptar `/activar` en Vite), mientras que el canje público (`GET /api/activaciones?token=...`) y el reenvío (`POST /api/activaciones/reenviar` con `{ correo }`) viajan bajo `/api` con `auth: false`. El backend genera los enlaces de activación usando `APP_PUBLIC_BASE_URL=http://localhost:5173`.
 3. **Auditoría (`RF-AUD-01` a `RF-AUD-07`):** No existe controlador de consulta de auditoría en la versión revisada del backend; no se declara ruta ni pantalla de auditoría en el frontend.
-4. **Restablecimiento administrativo (`RF-CA-13`):** `PUT /api/usuarios/{id}/contrasena` solo emite un código y lo encola; no bloquea inmediatamente la contraseña actual.
+4. **Restablecimiento administrativo (`RF-CA-13`):** la revisión de `5118e18` confirma que el servicio actual bloquea el acceso con la credencial anterior y registra el evento de auditoría. La entrega del correo depende del procesador y del transporte configurado.
 5. **Catálogo de espacios y cuatro entidades relacionadas (`RF-NEG-01`):** `espacio` continúa siendo un campo de texto en `POST /api/reservas`; no existen endpoints de catálogo ni calendario público de disponibilidad.
