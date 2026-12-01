@@ -533,6 +533,10 @@
   padding: var(--space-8) var(--space-6);
 }
 
+.app-main:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .app-brand-link:focus-visible,
 .nav-link:focus-visible,
 .quick-link-card:focus-visible,

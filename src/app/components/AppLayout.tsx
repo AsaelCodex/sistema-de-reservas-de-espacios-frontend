@@ -37,28 +37,76 @@ function formatearRolVisible(rol: string): string {
   return rol === 'Estandar' ? 'Estándar' : rol
 }
 
+function obtenerEsEscritorioInicial(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return true
+  }
+  return window.matchMedia(DESKTOP_MEDIA_QUERY).matches
+}
+
+function esElementoVisibleYEnfocable(el: HTMLElement): boolean {
+  if (el.hasAttribute('disabled') || el.getAttribute('aria-hidden') === 'true') {
+    return false
+  }
+  const style = window.getComputedStyle(el)
+  if (style.display === 'none' || style.visibility === 'hidden') {
+    return false
+  }
+  return el.getClientRects().length > 0
+}
+
 export function AppLayout({ rutaActual, children }: AppLayoutProps) {
   const { usuario, cerrarSesion } = useAuth()
   const [cerrando, setCerrando] = useState(false)
+  const [esEscritorio, setEsEscritorio] = useState<boolean>(obtenerEsEscritorioInicial)
   const [menuAbierto, setMenuAbierto] = useState(false)
+
   const cerrandoRef = useRef(false)
   const menuButtonRef = useRef<HTMLButtonElement | null>(null)
   const closeButtonRef = useRef<HTMLButtonElement | null>(null)
   const sidebarRef = useRef<HTMLElement | null>(null)
+  const mainRef = useRef<HTMLElement | null>(null)
 
-  const cerrarMenu = useCallback((devolverFoco: boolean) => {
+  const menuMovilActivo = !esEscritorio && menuAbierto
+  const menuMovilOculto = !esEscritorio && !menuAbierto
+
+  const cerrarMenu = useCallback((destinoFoco: 'boton' | 'contenido' | 'ninguno') => {
     setMenuAbierto(false)
-    if (devolverFoco) {
+    if (destinoFoco === 'boton') {
       window.requestAnimationFrame(() => {
         menuButtonRef.current?.focus()
+      })
+    } else if (destinoFoco === 'contenido') {
+      window.requestAnimationFrame(() => {
+        mainRef.current?.focus()
       })
     }
   }, [])
 
   useEffect(() => {
-    if (!menuAbierto) {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
       return
     }
+    const mediaQuery = window.matchMedia(DESKTOP_MEDIA_QUERY)
+    function handleMediaChange(event: MediaQueryListEvent) {
+      setEsEscritorio(event.matches)
+      if (event.matches) {
+        setMenuAbierto(false)
+      }
+    }
+    mediaQuery.addEventListener('change', handleMediaChange)
+    return () => {
+      mediaQuery.removeEventListener('change', handleMediaChange)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!menuMovilActivo) {
+      return
+    }
+
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
 
     const focusTimer = window.requestAnimationFrame(() => {
       closeButtonRef.current?.focus()
@@ -67,7 +115,7 @@ export function AppLayout({ rutaActual, children }: AppLayoutProps) {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.preventDefault()
-        cerrarMenu(true)
+        cerrarMenu('boton')
         return
       }
 
@@ -77,15 +125,23 @@ export function AppLayout({ rutaActual, children }: AppLayoutProps) {
 
       const focusables = Array.from(
         sidebarRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-      ).filter((el) => el.offsetParent !== null)
+      ).filter(esElementoVisibleYEnfocable)
 
       if (focusables.length === 0) {
+        event.preventDefault()
         return
       }
 
       const first = focusables[0]
       const last = focusables[focusables.length - 1]
       const active = document.activeElement
+      const dentroDelMenu = active instanceof Node && sidebarRef.current.contains(active)
+
+      if (!dentroDelMenu) {
+        event.preventDefault()
+        ;(event.shiftKey ? last : first)?.focus()
+        return
+      }
 
       if (event.shiftKey && active === first) {
         event.preventDefault()
@@ -96,22 +152,14 @@ export function AppLayout({ rutaActual, children }: AppLayoutProps) {
       }
     }
 
-    const mediaQuery = window.matchMedia(DESKTOP_MEDIA_QUERY)
-    function handleMediaChange(event: MediaQueryListEvent) {
-      if (event.matches) {
-        setMenuAbierto(false)
-      }
-    }
-
     document.addEventListener('keydown', handleKeyDown)
-    mediaQuery.addEventListener('change', handleMediaChange)
 
     return () => {
+      document.body.style.overflow = previousOverflow
       window.cancelAnimationFrame(focusTimer)
       document.removeEventListener('keydown', handleKeyDown)
-      mediaQuery.removeEventListener('change', handleMediaChange)
     }
-  }, [menuAbierto, cerrarMenu])
+  }, [menuMovilActivo, cerrarMenu])
 
   if (!usuario) {
     return null
@@ -140,8 +188,8 @@ export function AppLayout({ rutaActual, children }: AppLayoutProps) {
       return
     }
     event.preventDefault()
-    if (menuAbierto) {
-      setMenuAbierto(false)
+    if (menuMovilActivo) {
+      cerrarMenu('contenido')
     }
     navigateTo(path)
   }
@@ -169,18 +217,28 @@ export function AppLayout({ rutaActual, children }: AppLayoutProps) {
 
   return (
     <div className="app-shell">
-      <a href="#contenido-principal" className="skip-link">
+      <a
+        href="#contenido-principal"
+        className="skip-link"
+        aria-hidden={menuMovilActivo || undefined}
+        inert={menuMovilActivo}
+      >
         Saltar al contenido principal
       </a>
 
-      <header className="app-mobile-bar">
+      <header
+        className="app-mobile-bar"
+        aria-hidden={menuMovilActivo || undefined}
+        inert={menuMovilActivo}
+      >
         <button
           ref={menuButtonRef}
           type="button"
           className="app-mobile-menu-btn"
-          aria-expanded={menuAbierto}
+          aria-expanded={menuMovilActivo}
           aria-controls="app-sidebar-nav"
-          aria-label={menuAbierto ? 'Cerrar menú de navegación' : 'Abrir menú de navegación'}
+          aria-haspopup="dialog"
+          aria-label={menuMovilActivo ? 'Cerrar menú de navegación' : 'Abrir menú de navegación'}
           data-testid="btn-menu-movil"
           onClick={() => setMenuAbierto((prev) => !prev)}
         >
@@ -199,21 +257,24 @@ export function AppLayout({ rutaActual, children }: AppLayoutProps) {
         <span className="role-badge app-mobile-role">{rolVisible}</span>
       </header>
 
-      {menuAbierto && (
-        <button
-          type="button"
+      {menuMovilActivo && (
+        <div
           className="app-sidebar-backdrop"
-          aria-label="Cerrar menú de navegación"
-          tabIndex={-1}
-          onClick={() => cerrarMenu(true)}
+          aria-hidden="true"
+          data-testid="backdrop-menu-movil"
+          onClick={() => cerrarMenu('boton')}
         />
       )}
 
       <aside
         id="app-sidebar-nav"
         ref={sidebarRef}
-        className={`app-sidebar${menuAbierto ? ' app-sidebar-open' : ''}`}
-        aria-label="Menú lateral"
+        className={`app-sidebar${menuMovilActivo ? ' app-sidebar-open' : ''}`}
+        role={menuMovilActivo ? 'dialog' : undefined}
+        aria-modal={menuMovilActivo ? true : undefined}
+        aria-label={menuMovilActivo ? 'Menú de navegación' : 'Menú lateral'}
+        aria-hidden={menuMovilOculto || undefined}
+        inert={menuMovilOculto}
       >
         <div className="app-sidebar-header">
           <a
@@ -231,7 +292,7 @@ export function AppLayout({ rutaActual, children }: AppLayoutProps) {
             className="app-sidebar-close"
             aria-label="Cerrar menú de navegación"
             data-testid="btn-cerrar-menu-movil"
-            onClick={() => cerrarMenu(true)}
+            onClick={() => cerrarMenu('boton')}
           >
             Cerrar
           </button>
@@ -280,8 +341,17 @@ export function AppLayout({ rutaActual, children }: AppLayoutProps) {
         </div>
       </aside>
 
-      <div className="app-content-column">
-        <main id="contenido-principal" className="app-main" tabIndex={-1}>
+      <div
+        className="app-content-column"
+        aria-hidden={menuMovilActivo || undefined}
+        inert={menuMovilActivo}
+      >
+        <main
+          id="contenido-principal"
+          ref={mainRef}
+          className="app-main"
+          tabIndex={-1}
+        >
           {children}
         </main>
       </div>
