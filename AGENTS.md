@@ -121,32 +121,56 @@ evidencia cuando corresponda.
   tratando `422` como fecha u horario no evaluable y `502`/`503`/`504` con la
   sanitización global de `5xx`, descartando respuestas obsoletas al cambiar de
   reserva o sesión y sin modificar el estado de la reserva.
+- Bloque 09 en `feature/frontend-documents`: pantalla protegida `/documentos`
+  sobre `GET /api/documentos`, `POST /api/documentos` (`multipart/form-data`,
+  campo `archivo`), `GET /api/documentos/{id}/contenido` (descarga binaria
+  `Blob` procesando errores HTTP antes de leer el binario) y
+  `DELETE /api/documentos/{id}` (eliminación lógica `204` con confirmación),
+  manejando `400`, `401`, `403`, `404`, `413` y `503`.
+- Bloque 10 en `feature/frontend-notifications`: bandeja `/notificaciones`
+  (`GET /api/notificaciones?leida=true|false` y `PUT /api/notificaciones/{id}/leida`)
+  y sección de preferencia de correo en `/perfil`
+  (`GET`/`PUT /api/usuarios/yo/notificaciones-correo` con `{ habilitado }`).
+- Bloque 11 en `feature/frontend-users-admin`: pantalla administrativa
+  `/admin/usuarios` sobre `GET /api/usuarios`, `PUT /api/usuarios/{id}/rol`,
+  `PUT /api/usuarios/{id}/estado` (bloqueando autodesactivación) y
+  `PUT /api/usuarios/{id}/contrasena` (restablecimiento forzado RF-CA-13),
+  actualizando la identidad con `GET /api/usuarios/yo` al cambiar el rol propio.
+- Bloque 12 en `feature/frontend-mail-queue`: pantalla administrativa
+  `/admin/correos` sobre `GET /api/correos` (hasta 200 registros) y
+  `GET /api/correos/{id}` (incluyendo manejo controlado de `404` con `{ error }`),
+  con refresco manual, leyenda de estados y panel de detalle.
+- Bloque 13 en `feature/frontend-reports`: pantalla protegida `/reportes` sobre
+  `GET /api/reportes/solicitudes-por-estado` y `GET /api/reportes/reservas-por-espacio`
+  con fechas obligatorias `desde`/`hasta` (`YYYY-MM-DD`, `desde <= hasta`),
+  alcance personal (`Estandar`) o global (`Administrador`) y tablas accesibles.
+- Cierre funcional de la primera fase (referencia `main` en `e12059c`, contrastado
+  contra backend `5118e18`): los 13 bloques del alcance original están integrados
+  en `main` y documentados en `docs/cierre-funcional-frontend.md` (estado:
+  **Validado, pendiente de PR**).
 
-### Estado histórico documentado del backend (repositorio separado)
+### Estado del backend (histórico vs. verificado en `5118e18`)
 
-La referencia histórica del backend (proyectos Core, Business, Infrastructure,
-API y Tests sobre EF Core y SQL Server) documenta como implementados:
-
-- Registro, activación y reenvío de activación.
-- Inicio/cierre de sesión y consulta del usuario autenticado.
-- Recuperación y cambio de contraseña.
-- Administración de usuarios: listado, rol, estado y solicitud de reset.
-- Solicitudes de permisos: creación, consulta propia, pendientes y resolución.
-- Reservas: creación, consulta propia, gestión y transiciones.
-- Cola de correos, procesamiento y consulta administrativa.
-
-Pendiente en esa base histórica:
-
-- Catálogo persistido de espacios y equipos.
-- Manejador de documentos.
-- Bandeja de notificaciones internas y preferencias de correo.
-- Reportes agregados y auditoría.
-- Completar las cuatro entidades relacionadas del negocio (RF-NEG-01).
+- **Evidencia histórica inicial (entregas tempranas del servidor):** documentaba
+  como implementados control de acceso, administración de usuarios, solicitudes de
+  permisos, reservas y cola de correos, y como pendientes documentos, notificaciones,
+  reportes, auditoría y `RF-NEG-01` (454 casos aprobados en suites históricas del
+  backend, no ejecutadas desde este repositorio).
+- **Estado verificado en el backend vigente (`5118e18`, repositorio hermano `sistema-de-reservas-de-espacios`):**
+  - Ya implementa y expone evaluación climática (`/api/reservas/{id}/evaluacion-climatica`),
+    documentos (`/api/documentos`), notificaciones y preferencia de correo
+    (`/api/notificaciones`, `/api/usuarios/yo/notificaciones-correo`), detalle de
+    correos (`/api/correos/{id}`), reportes agregados (`/api/reportes/*`),
+    restablecimiento forzado con bloqueo y auditoría (`RF-CA-13`) y **consulta de
+    auditoría (`GET /api/auditoria`, `RF-AUD-07`, reservada a `Administrador`)**.
+  - Sigue pendiente en el backend: completar las cuatro entidades relacionadas del
+    módulo de negocio (`RF-NEG-01`; actualmente solo persiste `Reservas` con
+    `Espacio` textual), catálogo/disponibilidad de espacios y ampliar proyecciones
+    de listados de solicitudes/reservas si se requieren campos adicionales.
 
 La cola de correos no equivale a una bandeja de notificaciones.
-Las métricas de pruebas mencionadas en documentos previos (como 454 casos
-aprobados en el backend) son evidencia histórica del repositorio del servidor,
-no resultados de ejecución de este repositorio.
+Las métricas de pruebas mencionadas en documentos previos son evidencia histórica
+del repositorio del servidor, no resultados de ejecución de este repositorio.
 
 Al empezar cada tarea, revisar rama, cambios locales y contrato vigente.
 No borrar ni sobrescribir trabajo ajeno para obtener un árbol limpio.
@@ -244,6 +268,7 @@ puede ser `Estandar`. Respetar los valores realmente serializados.
 | GET `/api/correos/{id}` | Consultar detalle de correo en cola | Administrador |
 | GET `/api/reportes/solicitudes-por-estado` | Reporte Core (`?desde=YYYY-MM-DD&hasta=YYYY-MM-DD`) | Autenticado |
 | GET `/api/reportes/reservas-por-espacio` | Reporte negocio (`?desde=YYYY-MM-DD&hasta=YYYY-MM-DD`) | Autenticado |
+| GET `/api/auditoria` | Consulta de historial de auditoría (`?usuarioId=...&entidad=...&desde=...&hasta=...`; expuesto en backend `5118e18`, pendiente en frontend) | Administrador |
 
 El detalle completo de DTOs y limitaciones consolidadas se encuentra en
 `docs/contrato-api-frontend.md`.
@@ -309,8 +334,11 @@ no renombrarlos sin un adaptador explícito y comprobado.
     horario ya inició, está fuera del horizonte o la cobertura horaria es incompleta, y
     `502`/`503`/`504` ante indisponibilidad o error del proveedor climático (conservando la
     sanitización global de `5xx` en el cliente).
-- **Pendiente de decisión de transporte / backend:**
-  - Endpoint de consulta de auditoría (no expuesto en la versión revisada del backend).
+- **Pendiente de consumo en frontend (expuesto en backend `5118e18`):**
+  - `GET /api/auditoria` (`RF-AUD-07`, reservado a `Administrador`, filtros opcionales `usuarioId`, `entidad` en `{ Documento, SolicitudPermiso, Usuario }`, `desde` y `hasta` en `YYYY-MM-DD`): verificado en vivo (`200` Administrador / `403` Estándar), aún sin ruta ni pantalla en el frontend.
+- **Pendiente de decisión / ampliación en backend:**
+  - Modelo persistido de cuatro entidades relacionadas del negocio (`RF-NEG-01`) y catálogo/disponibilidad de espacios.
+  - Ampliación opcional de proyecciones de lectura en listados de solicitudes (`motivoRechazo`, `aprobadorId`, `resueltaEn`), identidad (permisos efectivos) y listado global de reservas (nombre/correo del propietario).
 
 ## 7. Conexión, sesión y seguridad
 
@@ -477,10 +505,12 @@ Cada entrega informa:
 - Qué depende del backend o de una decisión pendiente.
 - Cómo reproducir la prueba manual.
 
-## 13. Primera tarea sugerida
+## 13. Estado y siguiente etapa
 
-Inspeccionar el repositorio y preparar la estructura mínima del frontend,
-el layout compartido y el cliente HTTP. Verificar el contrato de acceso y
-acordar el manejo de sesión antes de completar login y rutas protegidas.
-Continuar después con permisos y reservas. No implementar todas las piezas
-del Core en una sola tarea ni ampliar el backend sin encargo explícito.
+La primera fase funcional de los 13 bloques del alcance original está integrada
+en `main` (`e12059c`) y su cierre figura en `docs/cierre-funcional-frontend.md`
+como **Validado, pendiente de PR**. Las siguientes etapas deben abordar por
+separado: (1) el PR de cierre y la decisión sobre integrar la pantalla de
+auditoría (`GET /api/auditoria`, `RF-AUD-07`), y (2) la fase de rediseño visual
+y simplificación de textos de experiencia de usuario. No mezclar rediseños con
+cambios de contrato ni ampliar el backend sin encargo explícito.
