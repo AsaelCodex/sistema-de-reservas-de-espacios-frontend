@@ -25,7 +25,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | 07 | `feature/frontend-reservations-admin` | Gestión de estados de reservas por administrador | 06 | Validado |
 | 08 | `feature/frontend-weather` | Evaluación climática de una reserva | 06 | Validado |
 | 09 | `feature/frontend-documents` | Subida, listado, descarga y eliminación | 01 y extensión del cliente HTTP | Validado |
-| 10 | `feature/frontend-notifications` | Bandeja y preferencia de correo | 04, 05 y 07 para eventos reales | Implementado, pendiente de revisión |
+| 10 | `feature/frontend-notifications` | Bandeja y preferencia de correo | 04, 05 y 07 para eventos reales | Validado |
 | 11 | `feature/frontend-users-admin` | Usuarios, roles, estado y acción de recuperación | 01; limitación de RF-CA-13 explícita | Pendiente |
 | 12 | `feature/frontend-mail-queue` | Consulta administrativa de correos | 01 y datos de 02/03/10 | Pendiente |
 | 13 | `feature/frontend-reports` | Reportes Core y negocio con fechas | 05 y 07 para datos verificables | Pendiente |
@@ -320,13 +320,13 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 **Aceptación:** los eventos reales llegan a sus destinatarios; marcar leída actualiza el filtro; un usuario no puede marcar una ajena; desactivar correo conserva la notificación en sistema. Empezar con refresco explícito; tiempo real y WebSockets quedan fuera.
 
-**Estado:** Implementado, pendiente de revisión.
+**Estado:** Validado.
 
 - **Contrato contrastado:** se revisaron los controladores `NotificacionesController` y `PreferenciaNotificacionesController`, el DTO `PreferenciaNotificacionesRequest`, los servicios de listado, marcado, preferencia y eventos, y el repositorio de notificaciones del backend local (`5118e18`). La proyección, los códigos y los destinatarios figuran en el [contrato HTTP](contrato-api-frontend.md#bandeja-y-preferencia-de-correo).
 - **API real desde Chrome:** Vite en `127.0.0.1:5180` con proxy a la API .NET en Docker en `localhost:5137`. Con tres cuentas estándar nuevas y el administrador local de demostración se verificó que la creación de solicitudes llegó al administrador, que aprobación y rechazo llegaron a sus respectivos solicitantes y que la confirmación llegó al propietario. Una cuenta ajena y el administrador recibieron `403` al intentar marcar una notificación de prueba ajena. Se verificaron también `401` sin sesión, `400` para filtro inválido o preferencia nula y `404` con un ID inexistente.
 - **Interfaz contra la API real:** se recorrieron los tres filtros, la actualización manual y el marcado explícito con conservación de la primera fecha al repetir el PUT. El motivo de rechazo con etiquetas se presentó como texto. En el perfil se deshabilitó el correo y el valor persistió tras cerrar sesión e iniciar de nuevo. La confirmación posterior creó una notificación interna para el propietario. Los IDs de la cola de correos de ese destinatario coincidieron antes y después de confirmar, incluido el correo de aprobación anterior. En un viewport de 375 × 667 se comprobaron la bandeja y el perfil sin desbordamiento horizontal y el uso de Tab y Enter en la bandeja.
 - **Simulación controlada:** en Chrome se retuvo la respuesta del PUT real de marcado y se cambió el filtro durante la espera. Dos clics síncronos enviaron una sola escritura y la recarga posterior conservó el filtro elegido. También se inyectó un `503` en el guardado de preferencia. El perfil conservó el valor confirmado y el reintento explícito guardó el cambio en la API. Las pruebas de Node cubren el contrato, las consultas rápidas reemplazadas, respuestas tardías de otras sesiones o vistas, exclusión de dobles envíos, errores y reintento.
-- **Verificación local:** `npm test` (80 pruebas aprobadas), `npm run lint` y `npm run build` correctos. Queda la revisión del bloque.
+- **Verificación local:** `npm test` (80 pruebas aprobadas), `npm run lint` y `npm run build` correctos.
 
 **Recorrido manual:** con dos cuentas de prueba y un administrador local, crea solicitudes de permiso y resuélvelas con resultados distintos. Abre `/notificaciones` en cada sesión, comprueba destinatarios y cambia entre No leídas y Leídas después del marcado. Deshabilita los correos en `/perfil`, cierra sesión y vuelve a entrar para comprobar el valor. Crea una reserva con la cuenta que obtuvo el permiso y confírmala como administrador. Actualiza la bandeja del propietario y compara su cola de correo antes y después de la confirmación.
 
@@ -384,4 +384,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Revisar el Bloque 10 (Notificaciones y preferencia de correo) en `feature/frontend-notifications` con el recorrido manual y la evidencia registrada.
+Publicar el PR del Bloque 10 (Notificaciones y preferencia de correo) desde `feature/frontend-notifications`. Tras su merge y la actualización de `main`, comenzar el Bloque 11 (Administración de usuarios).
