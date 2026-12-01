@@ -45,29 +45,84 @@ export function EmailPreference() {
   }
 
   return (
-    <section aria-labelledby="perfil-notificaciones-titulo">
-      <h2 id="perfil-notificaciones-titulo" className="auth-section-title">Correos de notificación</h2>
-      <p>
-        Elige si quieres recibir por correo avisos de permisos y reservas.
-        Seguirás recibiendo las notificaciones en la bandeja y los correos de activación y recuperación.
-      </p>
-      {error && <p className="field-error" role="alert">{error}</p>}
+    <section
+      className="surface-panel"
+      aria-labelledby="perfil-notificaciones-titulo"
+      aria-busy={habilitado === null && !error ? true : guardando}
+    >
+      <div className="profile-panel-header">
+        <div className="profile-panel-copy">
+          <h2 id="perfil-notificaciones-titulo">Avisos por correo electrónico</h2>
+          <p className="profile-panel-desc">
+            Elige si deseas recibir avisos por correo sobre tus solicitudes y reservas. Las
+            notificaciones internas dentro de la plataforma y los correos de activación o
+            recuperación seguirán disponibles.
+          </p>
+        </div>
+      </div>
+
+      {error && (
+        <div className="alert alert-error" role="alert" data-testid="error-preferencia-correo">
+          <strong>No se pudo completar la operación:</strong> {error}
+        </div>
+      )}
+
       {habilitado === null ? (
         error ? (
-          <button className="btn-secondary" type="button" onClick={() => {
-            setError(null)
-            void consultar()
-          }}>
+          <button
+            className="btn-secondary btn-inline"
+            type="button"
+            onClick={() => {
+              setError(null)
+              void consultar()
+            }}
+          >
             Reintentar consulta
           </button>
-        ) : <p role="status">Consultando preferencia de correo…</p>
+        ) : (
+          <p className="profile-panel-desc" role="status" data-testid="estado-carga-preferencia-correo">
+            Consultando preferencia de correo…
+          </p>
+        )
       ) : (
         <>
-          <p>Correos de notificación {habilitado ? 'habilitados' : 'deshabilitados'}.</p>
-          <button type="button" className="btn-secondary" disabled={guardando} onClick={cambiar}>
-            {guardando ? 'Guardando…' : `${habilitado ? 'Deshabilitar' : 'Habilitar'} correos de notificación`}
-          </button>
-          {guardado && <p role="status">Preferencia guardada.</p>}
+          <div className="email-pref-bar">
+            <div className="email-pref-status">
+              <span className="email-pref-status-label">Estado actual:</span>
+              <span
+                className={`status-badge ${habilitado ? 'status-badge-success' : 'status-badge-neutral'}`}
+                data-testid="estado-preferencia-correo"
+              >
+                {habilitado ? 'Habilitados' : 'Deshabilitados'}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              className="btn-secondary btn-inline"
+              disabled={guardando}
+              onClick={cambiar}
+              data-testid="btn-cambiar-preferencia-correo"
+            >
+              {guardando
+                ? 'Guardando preferencia...'
+                : habilitado
+                  ? 'Deshabilitar avisos por correo'
+                  : 'Habilitar avisos por correo'}
+            </button>
+          </div>
+
+          {guardado && (
+            <div
+              className="alert alert-success email-pref-feedback"
+              role="status"
+              data-testid="preferencia-correo-guardada"
+            >
+              <strong>Preferencia guardada:</strong> Los avisos por correo quedaron{' '}
+              {habilitado ? 'habilitados' : 'deshabilitados'}. Las notificaciones internas
+              siguen activas.
+            </div>
+          )}
         </>
       )}
     </section>

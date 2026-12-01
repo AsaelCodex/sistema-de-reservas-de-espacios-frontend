@@ -21,10 +21,14 @@ function obtenerErrorCampo(
   return null
 }
 
+function formatearRolVisible(rol: string): string {
+  return rol === 'Estandar' ? 'Estándar' : rol
+}
+
 export function ProfileView() {
   const { usuario, consultarUsuarioActual } = useAuth()
 
-  // Estado de actualización manual de identidad desde GET /api/usuarios/yo
+  // Estado de actualización manual de identidad
   const [actualizandoIdentidad, setActualizandoIdentidad] = useState(false)
   const [mensajeIdentidad, setMensajeIdentidad] = useState<string | null>(null)
   const [errorIdentidad, setErrorIdentidad] =
@@ -32,7 +36,7 @@ export function ProfileView() {
   const actualizandoIdentidadRef = useRef(false)
   const identidadOpIdRef = useRef(0)
 
-  // Estado del formulario de cambio de contraseña propia (PUT /api/usuarios/yo/contrasena)
+  // Estado del formulario de cambio de contraseña propia
   const [contraseñaActual, setContraseñaActual] = useState('')
   const [contraseñaNueva, setContraseñaNueva] = useState('')
   const [confirmacionContraseña, setConfirmacionContraseña] = useState('')
@@ -48,6 +52,10 @@ export function ProfileView() {
   const cambioOpIdRef = useRef(0)
   const montadoRef = useRef(true)
 
+  const actualInputRef = useRef<HTMLInputElement | null>(null)
+  const nuevaInputRef = useRef<HTMLInputElement | null>(null)
+  const confirmacionInputRef = useRef<HTMLInputElement | null>(null)
+
   useEffect(() => {
     montadoRef.current = true
     return () => {
@@ -61,10 +69,6 @@ export function ProfileView() {
       setConfirmacionContraseña('')
     }
   }, [])
-
-  if (!usuario) {
-    return null
-  }
 
   const errorActualServidor = errorCambio
     ? obtenerErrorCampo(errorCambio.fieldErrors, [
@@ -88,6 +92,21 @@ export function ProfileView() {
   const errorCampoNueva = errorNuevaLocal ?? errorNuevaServidor
   const errorCampoConfirmacion = errorConfirmacionLocal
 
+  useEffect(() => {
+    if (enviandoCambio || !errorCambio) {
+      return
+    }
+    if (errorActualServidor || errorCambio.categoria === 'contrasena_actual_incorrecta') {
+      actualInputRef.current?.focus()
+    } else if (errorNuevaServidor) {
+      nuevaInputRef.current?.focus()
+    }
+  }, [enviandoCambio, errorCambio, errorActualServidor, errorNuevaServidor])
+
+  if (!usuario) {
+    return null
+  }
+
   async function handleActualizarIdentidad() {
     if (actualizandoIdentidadRef.current) {
       return
@@ -105,7 +124,7 @@ export function ProfileView() {
       if (!montadoRef.current || identidadOpIdRef.current !== opId) {
         return
       }
-      setMensajeIdentidad('Identidad actualizada desde el servidor.')
+      setMensajeIdentidad('Los datos de tu cuenta están actualizados.')
     } catch (error) {
       if (!montadoRef.current || identidadOpIdRef.current !== opId) {
         return
@@ -147,7 +166,18 @@ export function ProfileView() {
     setErrorNuevaLocal(nuevaFaltante)
     setErrorConfirmacionLocal(confirmacionInvalida)
 
-    if (actualFaltante || nuevaFaltante || confirmacionInvalida) {
+    if (actualFaltante) {
+      actualInputRef.current?.focus()
+      return
+    }
+
+    if (nuevaFaltante) {
+      nuevaInputRef.current?.focus()
+      return
+    }
+
+    if (confirmacionInvalida) {
+      confirmacionInputRef.current?.focus()
       return
     }
 
@@ -186,24 +216,35 @@ export function ProfileView() {
   }
 
   return (
-    <section className="page-card" aria-labelledby="perfil-titulo">
-      <header className="page-header">
-        <p className="page-eyebrow">Mi perfil · Cuenta institucional</p>
+    <div className="page-stack">
+      <header className="page-intro">
         <h1 id="perfil-titulo">Mi perfil</h1>
-        <p className="page-description">
-          Consulta tu identidad verificada en la sesión activa y actualiza tu contraseña
-          propia (RF-CA-07, RF-CA-22).
+        <p className="page-subtitle">
+          Consulta los datos de tu cuenta, administra tus avisos por correo y actualiza tu
+          contraseña.
         </p>
       </header>
 
-      <section aria-labelledby="perfil-identidad-titulo">
-        <h2 id="perfil-identidad-titulo" className="auth-section-title">
-          Identidad del usuario autenticado
-        </h2>
-        <p className="auth-section-desc">
-          Datos obtenidos desde <code>GET /api/usuarios/yo</code>. La modificación de
-          nombre o correo no está disponible en el contrato actual.
-        </p>
+      <section className="surface-panel" aria-labelledby="perfil-identidad-titulo">
+        <div className="profile-panel-header">
+          <div className="profile-panel-copy">
+            <h2 id="perfil-identidad-titulo">Datos de la cuenta</h2>
+            <p className="profile-panel-desc">
+              Información de solo lectura. Si necesitas corregir tu nombre o correo,
+              comunícate con un administrador.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="btn-secondary btn-inline"
+            onClick={handleActualizarIdentidad}
+            disabled={actualizandoIdentidad}
+            data-testid="btn-actualizar-identidad"
+          >
+            {actualizandoIdentidad ? 'Actualizando...' : 'Actualizar datos'}
+          </button>
+        </div>
 
         {mensajeIdentidad && (
           <div
@@ -211,7 +252,7 @@ export function ProfileView() {
             role="status"
             data-alert-type="identidad_actualizada"
           >
-            <strong>Identidad sincronizada:</strong> {mensajeIdentidad}
+            <strong>Datos actualizados:</strong> {mensajeIdentidad}
           </div>
         )}
 
@@ -226,54 +267,39 @@ export function ProfileView() {
         )}
 
         <dl
-          className="profile-summary"
-          aria-label="Identidad actual del perfil"
+          className="profile-details"
+          aria-label="Datos de la cuenta"
           aria-busy={actualizandoIdentidad}
         >
-          <div className="profile-row">
+          <div className="profile-detail-row">
             <dt>Nombre</dt>
             <dd data-testid="perfil-usuario-nombre">{usuario.nombre}</dd>
           </div>
-          <div className="profile-row">
+          <div className="profile-detail-row">
             <dt>Correo electrónico</dt>
             <dd data-testid="perfil-usuario-correo">{usuario.correo}</dd>
           </div>
-          <div className="profile-row">
+          <div className="profile-detail-row">
             <dt>Rol</dt>
             <dd data-testid="perfil-usuario-rol">
-              <span className="role-badge">{usuario.rol}</span>
+              <span className="role-badge">{formatearRolVisible(usuario.rol)}</span>
             </dd>
           </div>
         </dl>
-
-        <div className="page-actions">
-          <button
-            type="button"
-            className="btn-secondary btn-inline"
-            onClick={handleActualizarIdentidad}
-            disabled={actualizandoIdentidad}
-            data-testid="btn-actualizar-identidad"
-          >
-            {actualizandoIdentidad
-              ? 'Actualizando identidad...'
-              : 'Actualizar identidad desde el servidor'}
-          </button>
-        </div>
       </section>
-
-      <hr className="auth-divider" />
 
       <EmailPreference />
 
-      <section aria-labelledby="perfil-contrasena-titulo">
-        <h2 id="perfil-contrasena-titulo" className="auth-section-title">
-          Cambiar contraseña propia
-        </h2>
-        <p className="auth-section-desc">
-          Al cambiar tu contraseña, el servidor cerrará tus sesiones activas y deberás
-          iniciar sesión nuevamente con la nueva contraseña (RF-CA-12, RF-CA-14,
-          RF-CA-22).
-        </p>
+      <section className="surface-panel" aria-labelledby="perfil-contrasena-titulo">
+        <div className="profile-panel-header">
+          <div className="profile-panel-copy">
+            <h2 id="perfil-contrasena-titulo">Cambiar contraseña</h2>
+            <p className="profile-panel-desc">
+              Al guardar una nueva contraseña se cerrarán tus sesiones activas y deberás
+              iniciar sesión nuevamente.
+            </p>
+          </div>
+        </div>
 
         {errorCambio && (
           <div
@@ -286,7 +312,7 @@ export function ProfileView() {
         )}
 
         <form
-          className="auth-form"
+          className="auth-form profile-form"
           onSubmit={handleSubmitCambio}
           noValidate
           aria-busy={enviandoCambio}
@@ -294,6 +320,7 @@ export function ProfileView() {
           <div className="form-field">
             <label htmlFor="perfil-contrasena-actual">Contraseña actual</label>
             <input
+              ref={actualInputRef}
               id="perfil-contrasena-actual"
               name="contraseñaActual"
               type="password"
@@ -324,8 +351,9 @@ export function ProfileView() {
           </div>
 
           <div className="form-field">
-            <label htmlFor="perfil-contrasena-nueva">Contraseña nueva</label>
+            <label htmlFor="perfil-contrasena-nueva">Nueva contraseña</label>
             <input
+              ref={nuevaInputRef}
               id="perfil-contrasena-nueva"
               name="contraseñaNueva"
               type="password"
@@ -347,8 +375,8 @@ export function ProfileView() {
               }
             />
             <p id="perfil-contrasena-nueva-ayuda" className="field-hint">
-              Mínimo 8 caracteres, con letras y números, y distinta de la contraseña
-              actual (RF-CA-14).
+              Debe tener al menos 8 caracteres, incluir letras y números, y ser distinta de
+              tu contraseña actual.
             </p>
             {errorCampoNueva && (
               <p
@@ -363,9 +391,10 @@ export function ProfileView() {
 
           <div className="form-field">
             <label htmlFor="perfil-confirmacion-contrasena">
-              Confirmar contraseña nueva
+              Confirmar nueva contraseña
             </label>
             <input
+              ref={confirmacionInputRef}
               id="perfil-confirmacion-contrasena"
               name="confirmacionContraseña"
               type="password"
@@ -397,11 +426,17 @@ export function ProfileView() {
             )}
           </div>
 
-          <button type="submit" className="btn-primary" disabled={enviandoCambio}>
-            {enviandoCambio ? 'Actualizando contraseña...' : 'Cambiar contraseña'}
-          </button>
+          <div className="profile-form-actions">
+            <button
+              type="submit"
+              className="btn-primary btn-inline"
+              disabled={enviandoCambio}
+            >
+              {enviandoCambio ? 'Guardando contraseña...' : 'Cambiar contraseña'}
+            </button>
+          </div>
         </form>
       </section>
-    </section>
+    </div>
   )
 }
