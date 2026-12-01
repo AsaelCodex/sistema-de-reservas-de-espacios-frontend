@@ -33,9 +33,12 @@ export function WeatherEvaluationPanel({
       ? 'alert alert-warning'
       : 'alert alert-error'
 
+  const fechaReserva = formatearFechaCalendario(reserva.fecha)
+  const horarioReserva = `${formatearHoraCalendario(reserva.horaInicio)} – ${formatearHoraCalendario(reserva.horaFin)}`
+
   return (
     <section
-      className="confirmation-panel weather-evaluation-panel"
+      className="surface-panel weather-evaluation-panel"
       aria-labelledby={`${prefijoTestId}-titulo`}
       aria-busy={cargando}
       data-testid={prefijoTestId}
@@ -43,25 +46,11 @@ export function WeatherEvaluationPanel({
     >
       <div className="section-toolbar weather-panel-header">
         <div>
-          <p className="page-eyebrow">
-            Evaluación climática · Orientación para actividades al aire libre
-          </p>
           <h2 id={`${prefijoTestId}-titulo`} className="auth-section-title">
-            Pronóstico para <code>{reserva.espacio}</code>
+            Pronóstico para {reserva.espacio}
           </h2>
           <p className="auth-section-desc">
-            Reserva <code>{reserva.id}</code> · Fecha{' '}
-            <strong>{formatearFechaCalendario(reserva.fecha)}</strong> (
-            <code>{reserva.fecha}</code>) · Horario{' '}
-            <strong>
-              {formatearHoraCalendario(reserva.horaInicio)} –{' '}
-              {formatearHoraCalendario(reserva.horaFin)}
-            </strong>{' '}
-            (
-            <code>
-              {reserva.horaInicio} - {reserva.horaFin}
-            </code>
-            ) · Estado actual: <code>{reserva.estado}</code>.
+            {fechaReserva} · {horarioReserva} · Estado: {reserva.estado}
           </p>
         </div>
 
@@ -73,7 +62,7 @@ export function WeatherEvaluationPanel({
             disabled={cargando}
             data-testid="btn-reconsultar-clima-reserva"
           >
-            {cargando ? 'Consultando pronóstico...' : 'Actualizar pronóstico'}
+            {cargando ? 'Consultando...' : 'Actualizar pronóstico'}
           </button>
           <button
             type="button"
@@ -81,7 +70,7 @@ export function WeatherEvaluationPanel({
             onClick={onCerrar}
             data-testid="btn-cerrar-clima-reserva"
           >
-            Cerrar evaluación
+            Cerrar
           </button>
         </div>
       </div>
@@ -90,10 +79,8 @@ export function WeatherEvaluationPanel({
         className="field-hint weather-panel-note"
         data-testid="nota-orientacion-clima"
       >
-        Esta consulta se realiza bajo demanda sobre{' '}
-        <code>GET /api/reservas/{'{id}'}/evaluacion-climatica</code> con la
-        ubicación y configuración definidas en el servidor. Es una orientación
-        para actividades al aire libre y no modifica el estado ni el horario de
+        Consulta bajo demanda con la ubicación configurada en el sistema. Este
+        pronóstico es solo orientativo y no modifica el estado ni el horario de
         la reserva.
       </p>
 
@@ -104,8 +91,7 @@ export function WeatherEvaluationPanel({
           aria-live="polite"
           data-testid="estado-carga-clima-reserva"
         >
-          Consultando la evaluación climática de la reserva{' '}
-          <code>{reserva.id}</code>...
+          Consultando el pronóstico para {reserva.espacio}...
         </div>
       )}
 
@@ -141,7 +127,7 @@ export function WeatherEvaluationPanel({
             data-testid="alerta-orientacion-clima-reserva"
           >
             <p className="weather-guidance-heading">
-              <strong>{evaluacionActiva.orientacion}</strong> ·{' '}
+              <strong>{evaluacionActiva.orientacion}</strong>
               <span
                 className={
                   evaluacionActiva.advertenciaLluvia
@@ -151,8 +137,8 @@ export function WeatherEvaluationPanel({
                 data-testid="badge-advertencia-lluvia"
               >
                 {evaluacionActiva.advertenciaLluvia
-                  ? 'Advertencia de lluvia activa'
-                  : 'Sin advertencia por umbral'}
+                  ? 'Advertencia de lluvia'
+                  : 'Sin advertencia de lluvia'}
               </span>
             </p>
             <p
@@ -164,69 +150,55 @@ export function WeatherEvaluationPanel({
           </div>
 
           <dl
-            className="created-reservation-summary weather-metadata-grid"
+            className="weather-summary-grid"
             data-testid="resumen-datos-clima-reserva"
           >
-            <div className="created-reservation-row">
-              <dt>Reserva evaluada</dt>
-              <dd data-testid="clima-reserva-id">
-                <code>{evaluacionActiva.reservaId}</code>
+            <div className="weather-summary-item">
+              <dt>Probabilidad máxima de lluvia</dt>
+              <dd data-testid="clima-probabilidad-maxima">
+                <strong className="weather-metric-value">
+                  {evaluacionActiva.probabilidadMaximaLluvia}%
+                </strong>
+                <span
+                  className="cell-subtext"
+                  data-testid="clima-umbral-lluvia"
+                >
+                  Umbral de advertencia:{' '}
+                  {evaluacionActiva.umbralProbabilidadLluvia}%
+                </span>
               </dd>
             </div>
-            <div className="created-reservation-row">
-              <dt>Fecha y horario evaluados</dt>
+            <div className="weather-summary-item">
+              <dt>Horario evaluado</dt>
               <dd data-testid="clima-fecha-horario">
                 <strong>
                   {formatearFechaCalendario(evaluacionActiva.fecha)}
                 </strong>{' '}
-                (<code>{evaluacionActiva.fecha}</code>) ·{' '}
-                <strong>
-                  {formatearHoraCalendario(evaluacionActiva.horaInicio)} –{' '}
-                  {formatearHoraCalendario(evaluacionActiva.horaFin)}
-                </strong>{' '}
-                (
-                <code>
-                  {evaluacionActiva.horaInicio} - {evaluacionActiva.horaFin}
-                </code>
-                )
-              </dd>
-            </div>
-            <div className="created-reservation-row">
-              <dt>Zona horaria del recinto</dt>
-              <dd data-testid="clima-zona-horaria">
-                <code>{evaluacionActiva.zonaHoraria}</code>
-              </dd>
-            </div>
-            <div className="created-reservation-row">
-              <dt>Ubicación utilizada por el servidor</dt>
-              <dd data-testid="clima-ubicacion">
-                <strong>{evaluacionActiva.ubicacion.nombre}</strong>{' '}
-                <span className="cell-subtext">
-                  Coordenadas:{' '}
-                  <code>
-                    {evaluacionActiva.ubicacion.latitud},{' '}
-                    {evaluacionActiva.ubicacion.longitud}
-                  </code>
+                · {formatearHoraCalendario(evaluacionActiva.horaInicio)} –{' '}
+                {formatearHoraCalendario(evaluacionActiva.horaFin)}
+                <span
+                  className="cell-subtext"
+                  data-testid="clima-zona-horaria"
+                >
+                  Zona horaria: {evaluacionActiva.zonaHoraria}
                 </span>
               </dd>
             </div>
-            <div className="created-reservation-row">
-              <dt>Probabilidad máxima de lluvia en el intervalo</dt>
-              <dd data-testid="clima-probabilidad-maxima">
-                <strong>{evaluacionActiva.probabilidadMaximaLluvia}%</strong>
-              </dd>
-            </div>
-            <div className="created-reservation-row">
-              <dt>Umbral configurado de advertencia</dt>
-              <dd data-testid="clima-umbral-lluvia">
-                <strong>{evaluacionActiva.umbralProbabilidadLluvia}%</strong>
+            <div className="weather-summary-item">
+              <dt>Ubicación</dt>
+              <dd data-testid="clima-ubicacion">
+                <strong>{evaluacionActiva.ubicacion.nombre}</strong>
+                <span className="cell-subtext">
+                  {evaluacionActiva.ubicacion.latitud},{' '}
+                  {evaluacionActiva.ubicacion.longitud}
+                </span>
               </dd>
             </div>
           </dl>
 
           <div className="weather-hours-section">
             <h3 className="weather-hours-title">
-              Probabilidad de lluvia por hora en el intervalo reservado
+              Probabilidad de lluvia por hora
             </h3>
             <div className="table-responsive">
               <table
@@ -236,9 +208,9 @@ export function WeatherEvaluationPanel({
               >
                 <thead>
                   <tr>
-                    <th scope="col">Hora del recinto</th>
+                    <th scope="col">Hora</th>
                     <th scope="col">Probabilidad de lluvia</th>
-                    <th scope="col">Comparación con umbral</th>
+                    <th scope="col">Referencia</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -252,16 +224,13 @@ export function WeatherEvaluationPanel({
                         key={item.hora}
                         data-testid={`fila-hora-clima-${item.hora}`}
                       >
-                        <td data-label="Hora del recinto">
-                          <strong>{formatearHoraCalendario(item.hora)}</strong>{' '}
-                          <span className="cell-subtext">
-                            <code>{item.hora}</code>
-                          </span>
+                        <td data-label="Hora">
+                          <strong>{formatearHoraCalendario(item.hora)}</strong>
                         </td>
                         <td data-label="Probabilidad de lluvia">
                           <strong>{item.probabilidadLluvia}%</strong>
                         </td>
-                        <td data-label="Comparación con umbral">
+                        <td data-label="Referencia">
                           <span
                             className={
                               alcanzaUmbral
@@ -271,7 +240,7 @@ export function WeatherEvaluationPanel({
                           >
                             {alcanzaUmbral
                               ? `Alcanza umbral (${evaluacionActiva.umbralProbabilidadLluvia}%)`
-                              : `Bajo umbral (${evaluacionActiva.umbralProbabilidadLluvia}%)`}
+                              : `Por debajo del umbral (${evaluacionActiva.umbralProbabilidadLluvia}%)`}
                           </span>
                         </td>
                       </tr>
