@@ -399,9 +399,10 @@ No agregar restricciones nuevas, como prohibir fechas pasadas, sin requisito.
 
 ## 9. Limitaciones detectadas que el frontend no debe ocultar
 
-- RF-CA-13: el reset administrativo revisado genera y encola un código,
-  pero no invalida por sí mismo la contraseña anterior. No anunciar que
-  bloqueó inmediatamente el acceso. También falta la auditoría exigida.
+- RF-CA-13: el backend revisado para el Bloque 11 marca el restablecimiento
+  pendiente, bloquea el acceso con la credencial anterior, revoca las sesiones,
+  encola el código y registra auditoría. El resultado de la pantalla informa
+  que el correo se puso en cola.
 - El listado de solicitudes revisado no devuelve motivo de rechazo,
   resolutor ni fecha de resolución. Solicitar ampliación si la pantalla
   necesita esos datos; no inventarlos ni mostrarlos como vacíos definitivos.

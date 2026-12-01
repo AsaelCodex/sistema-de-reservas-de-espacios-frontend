@@ -26,7 +26,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | 08 | `feature/frontend-weather` | Evaluación climática de una reserva | 06 | Validado |
 | 09 | `feature/frontend-documents` | Subida, listado, descarga y eliminación | 01 y extensión del cliente HTTP | Validado |
 | 10 | `feature/frontend-notifications` | Bandeja y preferencia de correo | 04, 05 y 07 para eventos reales | Validado |
-| 11 | `feature/frontend-users-admin` | Usuarios, roles, estado y acción de recuperación | 01; limitación de RF-CA-13 explícita | Pendiente |
+| 11 | `feature/frontend-users-admin` | Usuarios, roles, estado y acción de recuperación | 01 | Implementado, pendiente de revisión |
 | 12 | `feature/frontend-mail-queue` | Consulta administrativa de correos | 01 y datos de 02/03/10 | Pendiente |
 | 13 | `feature/frontend-reports` | Reportes Core y negocio con fechas | 05 y 07 para datos verificables | Pendiente |
 
@@ -332,13 +332,18 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## 11. Administración de usuarios
 
-- Pantalla `/admin/usuarios` sobre `GET /api/usuarios`.
-- Cambiar rol: `PUT /api/usuarios/{id}/rol` con `{ rol }`. Cambiar activación: `PUT .../{id}/estado` con `{ activo }`.
-- Evitar autodesactivación en la interfaz y manejar el rechazo real del servidor.
-- La acción actual `PUT /api/usuarios/{id}/contrasena` genera y encola un código de recuperación. Etiquetarla según ese comportamiento, por ejemplo “Enviar código de restablecimiento”.
-- RF-CA-13 exige impedir inmediatamente el uso de la contraseña anterior, sin depender del correo, y auditar la acción. El servicio revisado no realiza esas operaciones al emitir el código. Abrir tarea backend separada y no declarar ese requisito completado mediante la pantalla.
+- `/admin/usuarios` muestra identificador, nombre, correo, rol y estado activo. Incluye actualización manual y estados de carga, vacío y error. Cada cambio requiere confirmación con el nombre y el correo de la cuenta.
+- La pantalla envía `{ rol }` o `{ activo }` según el cambio. Omite cambios redundantes y bloquea visualmente la autodesactivación. Tras guardar vuelve a consultar la API. Si cambia el rol propio, actualiza primero la identidad con `GET /api/usuarios/yo`.
+- “Enviar código de restablecimiento” invoca `PUT /api/usuarios/{id}/contrasena` sin cuerpo y confirma el encolado del correo. En el backend `5118e18`, el servicio también bloquea el acceso con la contraseña anterior, revoca sesiones y registra `ForzarRestablecimiento` para RF-CA-13.
 
-**Aceptación:** Estándar recibe 403 ante operaciones administrativas; cambios se reflejan tras refresco; no se muestran contraseñas ni códigos. El cambio de rol del usuario actual no deja controles privilegiados habilitados indefinidamente con identidad antigua.
+**Evidencia**
+
+- **Chrome y API real en Docker**. Estándar recibió la vista de acceso denegado. Administrador consultó el listado y la API devolvió `403` ante autodesactivación. Se comprobó el cambio de rol, la desactivación con revocación de sesiones y la reactivación de cuentas temporales. Al cambiar su propio rol, el administrador temporal perdió el listado, los controles y la navegación administrativa. El restablecimiento informó correo en cola y devolvió `401` tanto para la sesión previa como para el intento de acceso con la contraseña anterior. Se comprobó el foco con Enter y Escape, la presentación a 390 px y un solo PUT ante dos clics síncronos. Al terminar se desactivaron las cuentas temporales y se conservó el acceso del administrador inicial.
+- **Pruebas simuladas en Node**. Validación de DTOs y cuerpos, errores HTTP, protección de la cuenta propia, actualización del rol con la vista desmontada y protección de una sesión nueva frente a respuestas tardías.
+- **Verificación local**. `npm test` (86 pruebas aprobadas), `npm run lint` y `npm run build` correctos.
+- **Límites de la verificación**. La auditoría se contrastó con el servicio y las pruebas de persistencia del backend. El recorrido de navegador comprobó el bloqueo y la revocación, y dejó sin verificar la entrega SMTP y la fila de auditoría en la base del contenedor.
+
+**Recorrido manual**. Desde un administrador local, abre `/admin/usuarios`, comprueba el listado y prueba confirmar y cancelar cambios sobre dos cuentas temporales. Con una de ellas promovida a Administrador, cambia su propio rol a Estándar y comprueba que desaparece la navegación administrativa. Solicita el restablecimiento para la segunda cuenta y verifica el mensaje de cola y el rechazo del acceso anterior. El recorrido automatizado está en `tests/admin-usuarios.browser.mjs` y usa Vite en el puerto 5173, Chrome con depuración local en el 9241 y el contenedor local `sistema-reservas-api-1` con salida a archivos `.eml`.
 
 ## 12. Cola de correos
 
@@ -365,7 +370,7 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 | Tema | Evidencia o limitación | Consecuencia |
 |---|---|---|
 | Activación y correo | Resuelto en bloque 02: pantalla `/activar?token=...`, API `/api/activaciones` y `/api/activaciones/reenviar` (`auth: false`) | El backend genera enlaces con `APP_PUBLIC_BASE_URL=http://localhost:5173` sin interceptar `/activar` en Vite |
-| Restablecimiento forzado | Solo emite código y encola correo | RF-CA-13 pendiente; no simular invalidación con una etiqueta |
+| Restablecimiento forzado | El backend bloquea la credencial anterior, revoca sesiones y registra auditoría al encolar el código | La prueba real confirmó el bloqueo y la revocación. La entrega depende del transporte de correo |
 | Auditoría | No se identificó controlador de consulta de auditoría en esta versión | La pantalla de auditoría requiere API y datos; no forma parte de los bloques ejecutables actuales |
 | Cuatro entidades de negocio relacionadas | RF-NEG-01 exige modelo persistente, no cuatro pantallas o entidades Core | Verificación y posible ampliación backend separada; este plan no certifica su cumplimiento |
 | Motivo del rechazo | No está en la proyección de solicitudes listadas | Ampliar DTO si debe permanecer consultable tras recarga |
@@ -384,4 +389,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Publicar el PR del Bloque 10 (Notificaciones y preferencia de correo) desde `feature/frontend-notifications`. Tras su merge y la actualización de `main`, comenzar el Bloque 11 (Administración de usuarios).
+Revisar el Bloque 11 (Administración de usuarios) desde `feature/frontend-users-admin`, con el contrato y la evidencia del recorrido local.
