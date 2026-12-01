@@ -105,10 +105,10 @@ Proyección verificada de lectura y operación (`ReservasController.Proyectar`):
 
 | Módulo | Método y ruta | Acceso | Entrada / Notas verificadas |
 | --- | --- | --- | --- |
-| Documentos | `GET /api/documentos` | Autenticado | Lista documentos visibles al usuario (propios o todos si es Administrador) no eliminados. |
-| Documentos | `POST /api/documentos` | Autenticado | `multipart/form-data` con campo `archivo`. Límite predeterminado del servicio: 10 MiB (`413` si excede). |
-| Documentos | `GET /api/documentos/{id}/contenido` | Propietario o Administrador | Descarga binaria (`Blob`). Procesar errores HTTP antes de descargar el archivo. |
-| Documentos | `DELETE /api/documentos/{id}` | Propietario o Administrador | Eliminación lógica (`204 No Content`). |
+| Documentos | `GET /api/documentos` | Autenticado | `200` con un arreglo de documentos activos propios o de todos los usuarios para el Administrador. |
+| Documentos | `POST /api/documentos` | Autenticado | `multipart/form-data` con campo `archivo`. `201` con los metadatos directos, `400` por archivo inválido, `413` por tamaño excedido, `503` si el almacenamiento está indisponible. |
+| Documentos | `GET /api/documentos/{id}/contenido` | Propietario o Administrador | `200` binario con `Content-Disposition` y el tipo de contenido. `403` por documento ajeno y `404` por documento inexistente, eliminado o contenido indisponible. El cliente procesa errores HTTP antes de leer el Blob. |
+| Documentos | `DELETE /api/documentos/{id}` | Propietario o Administrador | Eliminación lógica (`204 No Content`). `403` por documento ajeno y `404` por documento inexistente o eliminado. |
 | Notificaciones | `GET /api/notificaciones` | Autenticado | Query opcional `leida=true` o `leida=false`. Lista notificaciones internas propias. |
 | Notificaciones | `PUT /api/notificaciones/{id}/leida` | Autenticado (propietario) | Marca la notificación propia como leída (no usar `/leer`). |
 | Usuarios (Admin) | `GET /api/usuarios` | Administrador | Lista usuarios con `id`, `nombre`, `correo`, `rol` y `activo` (sin hashes ni tokens). |
@@ -119,6 +119,12 @@ Proyección verificada de lectura y operación (`ReservasController.Proyectar`):
 | Cola de correos | `GET /api/correos/{id}` | Administrador | Detalle de un correo en cola (sin cuerpo del mensaje). En `404` puede responder `{ error: "..." }`. |
 | Reportes | `GET /api/reportes/solicitudes-por-estado` | Autenticado | Query obligatoria `?desde=YYYY-MM-DD&hasta=YYYY-MM-DD` (`desde <= hasta`, días UTC). Devuelve grupos por estado y total (propios para Estándar, globales para Administrador). |
 | Reportes | `GET /api/reportes/reservas-por-espacio` | Autenticado | Query obligatoria `?desde=YYYY-MM-DD&hasta=YYYY-MM-DD` (fecha de calendario de reserva). Devuelve cantidad, horas totales, duración promedio por espacio y totales sobre reservas Confirmadas y Finalizadas. |
+
+### Proyección y límites de documentos
+
+`DocumentosController` proyecta cada elemento de `GET` y el objeto directo de `POST` como `{ id, nombreOriginal, tipo, tamanoBytes, fechaSubidaUtc, usuarioId, eliminado }`. Ambos identificadores son GUID y `fechaSubidaUtc` se interpreta como UTC, incluido el valor leído de SQL Server sin sufijo `Z`. Las cuatro operaciones requieren Bearer y devuelven `401` cuando falta una sesión válida.
+
+El servidor requiere contenido no vacío, un nombre recortado de hasta 260 caracteres sin rutas ni caracteres de control y un tipo declarado de hasta 200 caracteres sin controles. El navegador asigna un tipo genérico al construir el multipart si el archivo seleccionado carece de tipo. El límite de tamaño lo determina `Documentos:TamanioMaximoBytes`, con 10 MiB predeterminados y confirmados en el contenedor local del Bloque 09. La pantalla presenta el rechazo `413` del servidor para respetar la configuración de cada despliegue. El recorrido y los resultados figuran en el [plan del Bloque 09](ReservaX_Plan_Frontend.md#09-documentos).
 
 ---
 

@@ -24,7 +24,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | 06 | `feature/frontend-reservations` | Crear, consultar y cancelar reservas propias | 05 para el recorrido de permiso concedido | Validado |
 | 07 | `feature/frontend-reservations-admin` | Gestión de estados de reservas por administrador | 06 | Validado |
 | 08 | `feature/frontend-weather` | Evaluación climática de una reserva | 06 | Validado |
-| 09 | `feature/frontend-documents` | Subida, listado, descarga y eliminación | 01 y extensión del cliente HTTP | Pendiente |
+| 09 | `feature/frontend-documents` | Subida, listado, descarga y eliminación | 01 y extensión del cliente HTTP | Validado |
 | 10 | `feature/frontend-notifications` | Bandeja y preferencia de correo | 04, 05 y 07 para eventos reales | Pendiente |
 | 11 | `feature/frontend-users-admin` | Usuarios, roles, estado y acción de recuperación | 01; limitación de RF-CA-13 explícita | Pendiente |
 | 12 | `feature/frontend-mail-queue` | Consulta administrativa de correos | 01 y datos de 02/03/10 | Pendiente |
@@ -302,6 +302,13 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 **Aceptación:** subir, listar y descargar conserva el contenido; eliminación devuelve 204; archivo ajeno queda protegido; los errores de descarga se procesan antes de convertir la respuesta en archivo.
 
+**Estado del bloque:** Validado (RF-DOC-01 a RF-DOC-04, RD-06 a RD-08).
+
+- **API local real.** Se contrastaron el controlador y los servicios del backend en `main` (`5118e18`) y se probó el contenedor local en `127.0.0.1:5137`. Con dos cuentas Estándar de prueba, la segunda quedó excluida del listado del archivo de la primera y recibió `403` al descargarlo o eliminarlo. El Administrador pudo listar, descargar y eliminar documentos ajenos. Tras el borrado, la descarga devolvió `404`. El contenedor tenía configurados 10 485 760 bytes y devolvió `413` al exceder ese límite por un byte.
+- **Chrome headless con API real.** La ruta directa sin sesión redirigió a `/login`. Tras iniciar sesión, se subió un binario, se confirmó su aparición en el listado y se compararon los bytes del archivo descargado. A 375 × 667 la página no desbordó horizontalmente. Se activaron por teclado la descarga y la cancelación de la confirmación. Abrir la confirmación y cancelarla emitió cero peticiones de eliminación. Dos envíos síncronos consecutivos emitieron una sola petición de subida y una sola petición de eliminación. Esta última devolvió `204` y el listado actualizado dejó de mostrar el documento.
+- **Respuestas simuladas.** `npm test` aprobó 73 pruebas en 7 suites. Los casos cubren la proyección, multipart y regresión JSON, bytes binarios, errores HTTP antes de leer un Blob, autorización visual, límites, respuestas tardías y revocación de la URL temporal. `npm run lint` y `npm run build` finalizaron correctamente. La revisión visual manual en dispositivos físicos queda pendiente.
+- **Reproducción manual.** Con Vite apuntando a la API local mediante `VITE_DEV_API_PROXY_TARGET`, abrir `/documentos` con una cuenta Estándar, subir un binario pequeño, descargarlo y comparar los hashes. Abrir la confirmación, cancelar y reabrir para confirmar. Usar otra cuenta Estándar y una Administradora para comprobar la visibilidad. Repetir a 375 px y usar Tab y Espacio para recorrer las acciones.
+
 ## 10. Notificaciones y preferencia de correo
 
 - Pantalla `/notificaciones` con filtro todas/leídas/no leídas.
@@ -367,4 +374,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Publicar el PR del Bloque 08 (`feature/frontend-weather`) y, después de su merge y actualización de `main`, comenzar el Bloque 09: Documentos (`feature/frontend-documents`).
+Publicar el PR del Bloque 09 (Documentos) desde `feature/frontend-documents`. Tras su merge y la actualización de `main`, comenzar el Bloque 10 (Notificaciones y preferencia de correo).
