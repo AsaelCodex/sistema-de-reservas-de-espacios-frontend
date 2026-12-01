@@ -1048,3 +1048,56 @@
 .usuarios-dialogo::backdrop {
   background: rgb(0 0 0 / 55%);
 }
+.correos-cola {
+  overflow-wrap: anywhere;
+}
+
+.correos-cola > details,
+.correo-detalle,
+.correos-lista {
+  margin-block: 1rem;
+}
+
+.correos-cola summary {
+  cursor: pointer;
+}
+
+.correos-lista {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.correos-lista > li,
+.correo-detalle {
+  padding: 1rem;
+  border: 1px solid currentColor;
+  border-radius: 0.75rem;
+}
+
+.correos-metadatos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+  margin-block: 0.75rem;
+}
+
+.correos-metadatos dt {
+  font-weight: 600;
+}
+
+.correos-metadatos dd {
+  margin: 0;
+}
+
+.correos-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.correos-cola :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}

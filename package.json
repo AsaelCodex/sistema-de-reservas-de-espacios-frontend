@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "test": "node --test src/shared/api/httpClient.test.ts src/features/auth/sessionStore.test.ts src/app/router.test.ts src/features/permisos/permisosService.test.ts src/features/reservas/reservasService.test.ts src/features/documentos/documentosService.test.ts src/features/notificaciones/notificacionesService.test.ts src/features/usuarios/usuariosService.test.ts",
+    "test": "node --test src/shared/api/httpClient.test.ts src/features/auth/sessionStore.test.ts src/app/router.test.ts src/features/permisos/permisosService.test.ts src/features/reservas/reservasService.test.ts src/features/documentos/documentosService.test.ts src/features/notificaciones/notificacionesService.test.ts src/features/usuarios/usuariosService.test.ts src/features/correos/correosService.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {
