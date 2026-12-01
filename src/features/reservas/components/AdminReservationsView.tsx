@@ -4,9 +4,15 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type KeyboardEvent,
 } from 'react'
 import { useAuth } from '../../auth/AuthContext.ts'
+import { crearOperacionesSesion } from '../../notificaciones/operacionesSesion.ts'
 import { formatearInstanteSantoDomingo } from '../../permisos/types/permisos.ts'
+import {
+  listarUsuarios,
+  type UsuarioAdministrado,
+} from '../../usuarios/usuariosService.ts'
 import {
   ejecutarConsultaReservasGestion,
   ejecutarEvaluacionClimaticaReserva,
@@ -62,13 +68,12 @@ const ETIQUETA_BOTON_ACCION: Record<AccionTransicionReservaAdmin, string> = {
   finalizar: 'Finalizar',
 }
 
-const TITULO_CONFIRMACION_ACCION: Record<AccionTransicionReservaAdmin, string> =
-  {
-    confirmar: 'Confirmar reserva de espacio',
-    rechazar: 'Confirmar rechazo de reserva',
-    cancelar: 'Confirmar cancelación administrativa de reserva',
-    finalizar: 'Confirmar finalización de reserva',
-  }
+const TITULO_CONFIRMACION_ACCION: Record<AccionTransicionReservaAdmin, string> = {
+  confirmar: 'Confirmar reserva',
+  rechazar: 'Rechazar reserva',
+  cancelar: 'Cancelar reserva',
+  finalizar: 'Finalizar reserva',
+}
 
 const BOTON_CONFIRMACION_ACCION: Record<
   AccionTransicionReservaAdmin,
@@ -96,10 +101,10 @@ const MENSAJE_EXITO_ACCION: Record<AccionTransicionReservaAdmin, string> = {
   confirmar:
     'La reserva pasó al estado Confirmada y ocupa el espacio en el horario reservado.',
   rechazar:
-    'La reserva pasó al estado terminal Rechazada y liberó el horario del espacio.',
+    'La reserva pasó al estado definitivo Rechazada y liberó el horario del espacio.',
   cancelar:
-    'La reserva pasó al estado terminal Cancelada y liberó el horario del espacio.',
-  finalizar: 'La reserva pasó al estado terminal Finalizada.',
+    'La reserva pasó al estado definitivo Cancelada y liberó el horario del espacio.',
+  finalizar: 'La reserva pasó al estado definitivo Finalizada.',
 }
 
 export function AdminReservationsView() {
@@ -112,6 +117,9 @@ export function AdminReservationsView() {
     null
   )
   const [mensajeLista, setMensajeLista] = useState<string | null>(null)
+  const [usuariosPorId, setUsuariosPorId] = useState<
+    Readonly<Record<string, UsuarioAdministrado>>
+  >({})
 
   const [accionSeleccionada, setAccionSeleccionada] =
     useState<AccionPendienteReservaAdmin | null>(null)
@@ -129,13 +137,26 @@ export function AdminReservationsView() {
   const [errorClima, setErrorClima] =
     useState<ErrorEvaluacionClimaticaClasificado | null>(null)
 
+  const [operacionesUsuarios] = useState(() => crearOperacionesSesion())
   const consultaOpIdRef = useRef(0)
   const transicionOpIdRef = useRef(0)
   const procesandoAccionRef = useRef(false)
   const climaOpIdRef = useRef(0)
   const climaReservaIdRef = useRef<string | null>(null)
   const climaEnVueloIdRef = useRef<string | null>(null)
+  const cancelarConfirmacionBtnRef = useRef<HTMLButtonElement | null>(null)
+  const disparadorConfirmacionRef = useRef<HTMLButtonElement | null>(null)
   const montadoRef = useRef(true)
+
+  const accionSeleccionadaKey = accionSeleccionada
+    ? `${accionSeleccionada.accion}:${accionSeleccionada.reserva.id}`
+    : null
+
+  useEffect(() => {
+    if (accionSeleccionadaKey) {
+      cancelarConfirmacionBtnRef.current?.focus()
+    }
+  }, [accionSeleccionadaKey])
 
   const ejecutarCargaReservasGestion = useCallback(
     async (opId: number, opciones: { manual?: boolean } = {}) => {
@@ -174,9 +195,7 @@ export function AdminReservationsView() {
           return actualizada
         })
         if (opciones.manual) {
-          setMensajeLista(
-            'Listado administrativo de reservas actualizado desde el servidor.'
-          )
+          setMensajeLista('Listado actualizado.')
         }
         return
       }
@@ -220,7 +239,26 @@ export function AdminReservationsView() {
     const opIdInicial = consultaOpIdRef.current
     void ejecutarCargaReservasGestion(opIdInicial)
 
+    let activo = true
+    queueMicrotask(() => {
+      if (!activo) return
+      void operacionesUsuarios.consultar(
+        (signal) => listarUsuarios({ signal }),
+        (usuarios) => {
+          const mapa: Record<string, UsuarioAdministrado> = {}
+          for (const item of usuarios) {
+            mapa[item.id.toLowerCase()] = item
+          }
+          setUsuariosPorId(mapa)
+        },
+        () => {
+          // La resolución de nombres es opcional; si falla, se conservan los IDs.
+        }
+      )
+    })
+
     return () => {
+      activo = false
       montadoRef.current = false
       consultaOpIdRef.current += 1
       transicionOpIdRef.current += 1
@@ -228,8 +266,9 @@ export function AdminReservationsView() {
       climaOpIdRef.current += 1
       climaReservaIdRef.current = null
       climaEnVueloIdRef.current = null
+      operacionesUsuarios.cancelar()
     }
-  }, [ejecutarCargaReservasGestion])
+  }, [ejecutarCargaReservasGestion, operacionesUsuarios])
 
   if (!usuario) {
     return null
@@ -237,7 +276,8 @@ export function AdminReservationsView() {
 
   function handleIniciarAccion(
     accion: AccionTransicionReservaAdmin,
-    reserva: ReservaItem
+    reserva: ReservaItem,
+    boton: HTMLButtonElement
   ) {
     if (procesandoAccionRef.current) {
       return
@@ -246,6 +286,7 @@ export function AdminReservationsView() {
     if (!permitidas.includes(accion)) {
       return
     }
+    disparadorConfirmacionRef.current = boton
     setAccionSeleccionada({ accion, reserva })
     setErrorAccion(null)
     setUltimaTransicion(null)
@@ -257,6 +298,17 @@ export function AdminReservationsView() {
       return
     }
     setAccionSeleccionada(null)
+    const disparador = disparadorConfirmacionRef.current
+    if (disparador?.isConnected) {
+      disparador.focus()
+    }
+  }
+
+  function handleConfirmacionKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.key === 'Escape' && !procesandoAccionRef.current) {
+      event.preventDefault()
+      handleCerrarConfirmacion()
+    }
   }
 
   async function handleConsultarClimaReserva(reserva: ReservaItem) {
@@ -360,7 +412,7 @@ export function AdminReservationsView() {
         reservaId: objetivo.id,
         espacio: objetivo.espacio,
         fecha: formatearFechaCalendario(objetivo.fecha),
-        horario: `${formatearHoraCalendario(objetivo.horaInicio)} - ${formatearHoraCalendario(objetivo.horaFin)}`,
+        horario: `${formatearHoraCalendario(objetivo.horaInicio)} – ${formatearHoraCalendario(objetivo.horaFin)}`,
         accion,
         estadoFinal: respuesta.resultado.reserva.estado,
         mensaje: MENSAJE_EXITO_ACCION[accion],
@@ -378,34 +430,19 @@ export function AdminReservationsView() {
     }
   }
 
+  const solicitanteConfirmacion = accionSeleccionada
+    ? usuariosPorId[accionSeleccionada.reserva.usuarioId.toLowerCase()]
+    : undefined
+
   return (
-    <section className="page-card" aria-labelledby="admin-reservas-titulo">
-      <header className="page-header">
-        <p className="page-eyebrow">
-          Administración · Gestión de reservas del negocio
-        </p>
-        <h1 id="admin-reservas-titulo">Gestión administrativa de reservas</h1>
-        <p className="page-description">
-          Consulta todas las reservas registradas en el sistema y administra sus
-          transiciones de estado según la máquina de estados del negocio
-          (RF-NEG-02, RF-NEG-03, RF-NEG-04, RF-NEG-05, RF-NEG-06).
+    <div className="page-stack" aria-labelledby="admin-reservas-titulo">
+      <header className="page-intro">
+        <h1 id="admin-reservas-titulo">Gestión de reservas</h1>
+        <p className="page-subtitle">
+          Consulta todas las reservas registradas, revisa el pronóstico climático
+          cuando lo necesites y actualiza su estado.
         </p>
       </header>
-
-      <div
-        className="alert alert-info"
-        role="note"
-        data-testid="aviso-reglas-admin-reservas"
-      >
-        <strong>Transiciones de reserva y contrato vigente:</strong> Las
-        reservas en estado <code>Solicitada</code> pueden pasar a{' '}
-        <code>Confirmada</code>, <code>Rechazada</code> o <code>Cancelada</code>.
-        Las reservas en estado <code>Confirmada</code> pueden pasar a{' '}
-        <code>Finalizada</code> o <code>Cancelada</code>. Los estados{' '}
-        <code>Rechazada</code>, <code>Cancelada</code> y <code>Finalizada</code>{' '}
-        son terminales y no tienen acciones de salida. El servidor valida
-        definitivamente cada transición (RD-04, RD-06).
-      </div>
 
       {ultimaTransicion && (
         <div
@@ -415,9 +452,8 @@ export function AdminReservationsView() {
           data-estado-final={ultimaTransicion.estadoFinal}
         >
           <strong>
-            Reserva de <code>{ultimaTransicion.espacio}</code> (
-            {ultimaTransicion.fecha}, {ultimaTransicion.horario}) actualizada a{' '}
-            <code>{ultimaTransicion.estadoFinal}</code>:
+            Reserva de {ultimaTransicion.espacio} ({ultimaTransicion.fecha},{' '}
+            {ultimaTransicion.horario}) actualizada a {ultimaTransicion.estadoFinal}:
           </strong>{' '}
           {ultimaTransicion.mensaje}
         </div>
@@ -436,10 +472,11 @@ export function AdminReservationsView() {
 
       {accionSeleccionada && (
         <section
-          className="confirmation-panel"
+          className="surface-panel workspace-confirm-panel"
           aria-labelledby="confirmar-transicion-admin-reserva-titulo"
           data-testid="panel-confirmacion-transicion-admin-reserva"
           data-accion-pendiente={accionSeleccionada.accion}
+          onKeyDown={handleConfirmacionKeyDown}
         >
           <h2
             id="confirmar-transicion-admin-reserva-titulo"
@@ -448,10 +485,8 @@ export function AdminReservationsView() {
             {TITULO_CONFIRMACION_ACCION[accionSeleccionada.accion]}
           </h2>
           <p className="auth-section-desc">
-            Vas a <strong>{accionSeleccionada.accion}</strong> la reserva{' '}
-            <code>{accionSeleccionada.reserva.id}</code> del usuario{' '}
-            <code>{accionSeleccionada.reserva.usuarioId}</code> para el espacio{' '}
-            <strong>{accionSeleccionada.reserva.espacio}</strong> el{' '}
+            Vas a <strong>{accionSeleccionada.accion}</strong> la reserva de{' '}
+            <strong>{accionSeleccionada.reserva.espacio}</strong> para el{' '}
             <strong>
               {formatearFechaCalendario(accionSeleccionada.reserva.fecha)}
             </strong>{' '}
@@ -461,12 +496,33 @@ export function AdminReservationsView() {
               {formatearHoraCalendario(accionSeleccionada.reserva.horaFin)}
             </strong>
             . El estado cambiará de{' '}
-            <code>{accionSeleccionada.reserva.estado}</code> a{' '}
-            <code>
+            <strong>{accionSeleccionada.reserva.estado}</strong> a{' '}
+            <strong>
               {obtenerEstadoDestinoAccionAdmin(accionSeleccionada.accion)}
-            </code>
+            </strong>
             .
           </p>
+
+          <dl className="admin-confirm-meta">
+            <div>
+              <dt>Solicitante</dt>
+              <dd>
+                {solicitanteConfirmacion ? (
+                  <>
+                    <strong>{solicitanteConfirmacion.nombre}</strong> (
+                    {solicitanteConfirmacion.correo}) ·{' '}
+                  </>
+                ) : null}
+                <code>{accionSeleccionada.reserva.usuarioId}</code>
+              </dd>
+            </div>
+            <div>
+              <dt>ID de reserva</dt>
+              <dd>
+                <code>{accionSeleccionada.reserva.id}</code>
+              </dd>
+            </div>
+          </dl>
 
           <form
             className="auth-form"
@@ -475,6 +531,16 @@ export function AdminReservationsView() {
             aria-busy={procesandoAccion}
           >
             <div className="page-actions">
+              <button
+                ref={cancelarConfirmacionBtnRef}
+                type="button"
+                className="btn-secondary btn-inline"
+                onClick={handleCerrarConfirmacion}
+                disabled={procesandoAccion}
+                data-testid="btn-descartar-transicion-admin-reserva"
+              >
+                Volver sin cambios
+              </button>
               <button
                 type="submit"
                 className="btn-primary btn-inline"
@@ -485,15 +551,6 @@ export function AdminReservationsView() {
                   ? BOTON_CONFIRMACION_ACCION[accionSeleccionada.accion]
                       .enProgreso
                   : BOTON_CONFIRMACION_ACCION[accionSeleccionada.accion].normal}
-              </button>
-              <button
-                type="button"
-                className="btn-secondary btn-inline"
-                onClick={handleCerrarConfirmacion}
-                disabled={procesandoAccion}
-                data-testid="btn-descartar-transicion-admin-reserva"
-              >
-                Volver sin cambios
               </button>
             </div>
           </form>
@@ -514,20 +571,18 @@ export function AdminReservationsView() {
         />
       )}
 
-      <section aria-labelledby="admin-reservas-listado-titulo">
+      <section className="surface-panel" aria-labelledby="admin-reservas-listado-titulo">
         <div className="section-toolbar">
           <div>
             <h2
               id="admin-reservas-listado-titulo"
               className="auth-section-title"
             >
-              Listado general de reservas
+              Todas las reservas
             </h2>
             <p className="auth-section-desc">
-              Datos obtenidos desde <code>GET /api/reservas</code>. La fecha y
-              el horario se muestran como valores de calendario sin
-              desplazamiento de zona horaria; la fecha de creación UTC se
-              presenta en <code>America/Santo_Domingo</code>.
+              Las reservas solicitadas pueden confirmarse, rechazarse o cancelarse;
+              las confirmadas pueden finalizarse o cancelarse.
             </p>
           </div>
 
@@ -540,9 +595,7 @@ export function AdminReservationsView() {
             disabled={cargandoLista || actualizandoManual || procesandoAccion}
             data-testid="btn-actualizar-admin-reservas"
           >
-            {actualizandoManual || cargandoLista
-              ? 'Actualizando reservas...'
-              : 'Actualizar listado'}
+            {actualizandoManual || cargandoLista ? 'Actualizando...' : 'Actualizar'}
           </button>
         </div>
 
@@ -552,7 +605,7 @@ export function AdminReservationsView() {
             role="status"
             data-testid="alerta-lista-admin-reservas"
           >
-            <strong>Listado sincronizado:</strong> {mensajeLista}
+            {mensajeLista}
           </div>
         )}
 
@@ -574,21 +627,21 @@ export function AdminReservationsView() {
             aria-live="polite"
             data-testid="estado-carga-admin-reservas"
           >
-            Cargando listado general de reservas...
+            Cargando reservas...
           </div>
-        ) : reservas.length === 0 ? (
+        ) : errorLista && reservas.length === 0 ? null : reservas.length === 0 ? (
           <div
             className="empty-state-box"
             role="status"
             data-testid="estado-vacio-admin-reservas"
           >
-            No hay reservas registradas en el sistema en este momento.
+            No hay reservas registradas en este momento.
           </div>
         ) : (
           <div className="table-responsive" aria-busy={actualizandoManual}>
             <table
-              className="data-table"
-              aria-label="Reservas de espacio para gestión administrativa"
+              className="data-table workspace-table"
+              aria-label="Listado general de reservas"
               data-testid="tabla-admin-reservas"
             >
               <thead>
@@ -596,11 +649,10 @@ export function AdminReservationsView() {
                   <th scope="col">Espacio</th>
                   <th scope="col">Fecha</th>
                   <th scope="col">Horario</th>
+                  <th scope="col">Solicitante</th>
                   <th scope="col">Estado</th>
-                  <th scope="col">ID de usuario</th>
-                  <th scope="col">Creada en (Santo Domingo)</th>
-                  <th scope="col">ID de reserva</th>
-                  <th scope="col">Acciones administrativas</th>
+                  <th scope="col">Creada (Santo Domingo)</th>
+                  <th scope="col">Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -608,6 +660,9 @@ export function AdminReservationsView() {
                   const acciones = obtenerAccionesAdminReserva(item.estado)
                   const esTerminal = esEstadoReservaTerminal(item.estado)
                   const esPropia = item.usuarioId === usuario.id
+                  const solicitante = usuariosPorId[item.usuarioId.toLowerCase()]
+                  const fechaVisible = formatearFechaCalendario(item.fecha)
+                  const horarioVisible = `${formatearHoraCalendario(item.horaInicio)} – ${formatearHoraCalendario(item.horaFin)}`
                   const filaSeleccionada =
                     accionSeleccionada?.reserva.id === item.id
                   const climaSeleccionado =
@@ -621,27 +676,42 @@ export function AdminReservationsView() {
                       data-testid={`fila-admin-reserva-${item.id}`}
                       data-estado-reserva={item.estado}
                     >
-                      <td data-label="Espacio">
+                      <td data-label="Espacio" className="workspace-cell-primary">
                         <strong>{item.espacio}</strong>
+                        <span className="cell-subtext">
+                          ID: <code>{item.id}</code>
+                        </span>
                       </td>
-                      <td data-label="Fecha">
+                      <td data-label="Fecha" className="workspace-nowrap">
                         <span data-testid={`fecha-admin-reserva-${item.id}`}>
-                          {formatearFechaCalendario(item.fecha)}
-                        </span>
-                        <span className="cell-subtext">
-                          <code>{item.fecha}</code>
+                          {fechaVisible}
                         </span>
                       </td>
-                      <td data-label="Horario">
+                      <td data-label="Horario" className="workspace-nowrap">
                         <span data-testid={`horario-admin-reserva-${item.id}`}>
-                          {formatearHoraCalendario(item.horaInicio)} –{' '}
-                          {formatearHoraCalendario(item.horaFin)}
+                          {horarioVisible}
                         </span>
-                        <span className="cell-subtext">
-                          <code>
-                            {item.horaInicio} - {item.horaFin}
-                          </code>
-                        </span>
+                      </td>
+                      <td data-label="Solicitante" className="workspace-cell-primary">
+                        <div className="admin-actor-cell">
+                          {solicitante ? (
+                            <>
+                              <strong>{solicitante.nombre}</strong>
+                              <span className="cell-subtext">{solicitante.correo}</span>
+                            </>
+                          ) : null}
+                          <span className="cell-subtext">
+                            ID: <code>{item.usuarioId}</code>
+                          </span>
+                          {esPropia && (
+                            <span
+                              className="own-request-badge admin-own-badge"
+                              data-testid={`etiqueta-propia-reserva-${item.id}`}
+                            >
+                              Tu reserva
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td data-label="Estado">
                         <span
@@ -651,26 +721,12 @@ export function AdminReservationsView() {
                           {item.estado}
                         </span>
                       </td>
-                      <td data-label="ID de usuario">
-                        <code>{item.usuarioId}</code>
-                        {esPropia && (
-                          <span
-                            className="own-request-badge"
-                            data-testid={`etiqueta-propia-reserva-${item.id}`}
-                          >
-                            Tu reserva
-                          </span>
-                        )}
-                      </td>
-                      <td data-label="Creada en (Santo Domingo)">
+                      <td data-label="Creada (Santo Domingo)">
                         <time dateTime={item.creadaEn}>
                           {formatearInstanteSantoDomingo(item.creadaEn)}
                         </time>
                       </td>
-                      <td data-label="ID de reserva">
-                        <code>{item.id}</code>
-                      </td>
-                      <td data-label="Acciones administrativas">
+                      <td data-label="Acciones">
                         <div className="table-actions-cell">
                           <div className="table-actions-row">
                             <button
@@ -680,6 +736,7 @@ export function AdminReservationsView() {
                               onClick={() => {
                                 void handleConsultarClimaReserva(item)
                               }}
+                              aria-label={`Evaluar clima para ${item.espacio} el ${fechaVisible}`}
                               aria-pressed={climaSeleccionado}
                               data-testid={`btn-clima-admin-reserva-${item.id}`}
                             >
@@ -704,9 +761,14 @@ export function AdminReservationsView() {
                                       : 'btn-secondary btn-inline btn-sm'
                                   }
                                   disabled={procesandoAccion}
-                                  onClick={() =>
-                                    handleIniciarAccion(accion, item)
+                                  onClick={(event) =>
+                                    handleIniciarAccion(
+                                      accion,
+                                      item,
+                                      event.currentTarget
+                                    )
                                   }
+                                  aria-label={`${ETIQUETA_BOTON_ACCION[accion]} reserva de ${item.espacio} el ${fechaVisible}`}
                                   aria-pressed={activa}
                                   data-testid={`btn-${accion}-reserva-${item.id}`}
                                 >
@@ -721,7 +783,7 @@ export function AdminReservationsView() {
                               data-testid={`estado-terminal-admin-nota-${item.id}`}
                             >
                               {esTerminal
-                                ? 'Estado terminal (sin acciones)'
+                                ? 'Estado definitivo'
                                 : 'Sin acciones disponibles'}
                             </span>
                           )}
@@ -735,6 +797,6 @@ export function AdminReservationsView() {
           </div>
         )}
       </section>
-    </section>
+    </div>
   )
 }
