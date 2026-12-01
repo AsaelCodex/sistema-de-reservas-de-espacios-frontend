@@ -19,7 +19,7 @@ Esta fase renueva la presentación visual, la navegación y la redacción de la 
 | Etapa | Rama | Alcance principal | Dependencia | Estado |
 |---|---|---|---|---|
 | **UX-01** | `feature/frontend-ux-foundation` | Base visual y tokens CSS, layout con navegación lateral (escritorio) y menú accesible (móvil), nota de sesión en `/login`, renovación de Inicio (`/`) y Mis permisos (`/permisos`) | Bloque 14 integrado en `main` | Validado |
-| **UX-02** | `feature/frontend-ux-auth-profile` | Simplificación visual y de textos en acceso público (`/login`, `/registro`, `/activar`, `/recuperar-contrasena`, `/restablecer-contrasena`) y `/perfil` (incluyendo preferencia de correo) | UX-01 revisado e integrado | Implementado, pendiente de revisión visual |
+| **UX-02** | `feature/frontend-ux-auth-profile` | Simplificación visual y de textos en acceso público (`/login`, `/registro`, `/activar`, `/recuperar-contrasena`, `/restablecer-contrasena`) y `/perfil` (incluyendo preferencia de correo) | UX-01 revisado e integrado | Validado |
 | **UX-03** | `feature/frontend-ux-workspace` | Renovación visual y de textos en `/reservas`, `/reservas/nueva`, evaluación climática, `/documentos`, `/notificaciones` y `/reportes` | UX-01 revisado e integrado | Pendiente |
 | **UX-04** | `feature/frontend-ux-admin` | Renovación visual y de textos en `/admin/permisos`, `/admin/reservas`, `/admin/usuarios`, `/admin/correos` y `/admin/auditoria`, revisión transversal y cierre de fase UX | UX-02 y UX-03 integrados | Pendiente |
 
@@ -61,7 +61,7 @@ Esta fase renueva la presentación visual, la navegación y la redacción de la 
 
 ## UX-02. Pantallas de acceso público y perfil
 
-**Estado:** Implementado, pendiente de revisión visual.
+**Estado:** Validado.
 
 ### Alcance implementado
 
@@ -95,5 +95,5 @@ Esta fase renueva la presentación visual, la navegación y la redacción de la 
 
 ## Próximo paso concreto
 
-1. Revisar visual y funcionalmente **UX-02** en la rama `feature/frontend-ux-auth-profile` (pantallas públicas de acceso, `/perfil` y evidencia en [docs/evidencia/ux-02/](evidencia/ux-02/README.md)).
-2. Una vez validado e integrado UX-02 en `main`, continuar con **UX-03** (`feature/frontend-ux-workspace`); las etapas UX-03 y UX-04 continúan pendientes.
+1. Publicar el PR de `feature/frontend-ux-auth-profile` (UX-02 validado) e integrarlo en `main`.
+2. Iniciar **UX-03** (`feature/frontend-ux-workspace`) desde `main` actualizado; las etapas UX-03 y UX-04 continúan pendientes.
