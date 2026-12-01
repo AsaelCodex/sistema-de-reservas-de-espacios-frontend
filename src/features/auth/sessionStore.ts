@@ -215,6 +215,7 @@ export async function consultarUsuarioActual(
   const usuario = validarUsuarioAutenticado(rawUser)
 
   if (
+    options.signal?.aborted ||
     !activeToken ||
     sessionEpoch !== activeEpoch ||
     getSessionToken() !== activeToken

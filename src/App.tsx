@@ -26,6 +26,7 @@ import { NotificationsView } from './features/notificaciones/components/Notifica
 import { AdminReservationsView } from './features/reservas/components/AdminReservationsView.tsx'
 import { MyReservationsView } from './features/reservas/components/MyReservationsView.tsx'
 import { NewReservationView } from './features/reservas/components/NewReservationView.tsx'
+import { AdminUsersView } from './features/usuarios/components/AdminUsersView.tsx'
 
 function App() {
   const { status, usuario } = useAuth()
@@ -80,6 +81,8 @@ function App() {
       contenido = <DocumentsView />
     } else if (rutaEfectiva === '/notificaciones') {
       contenido = <NotificationsView />
+    } else if (rutaEfectiva === '/admin/usuarios') {
+      contenido = <AdminUsersView />
     } else if (definicion) {
       contenido = <PendingRouteView definicion={definicion} />
     }
