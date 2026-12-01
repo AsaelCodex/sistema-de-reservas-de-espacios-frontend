@@ -139,16 +139,15 @@ evidencia cuando corresponda.
 - Bloque 12 en `feature/frontend-mail-queue`: pantalla administrativa
   `/admin/correos` sobre `GET /api/correos` (hasta 200 registros) y
   `GET /api/correos/{id}` (incluyendo manejo controlado de `404` con `{ error }`),
-  con filtros locales claramente identificados sobre los datos cargados.
+  con refresco manual, leyenda de estados y panel de detalle.
 - Bloque 13 en `feature/frontend-reports`: pantalla protegida `/reportes` sobre
   `GET /api/reportes/solicitudes-por-estado` y `GET /api/reportes/reservas-por-espacio`
   con fechas obligatorias `desde`/`hasta` (`YYYY-MM-DD`, `desde <= hasta`),
-  alcance personal (`Estandar`) o global (`Administrador`), tablas accesibles y
-  gráficos de barras.
+  alcance personal (`Estandar`) o global (`Administrador`) y tablas accesibles.
 - Cierre funcional de la primera fase (referencia `main` en `e12059c`, contrastado
-  contra backend `5118e18`): los 13 bloques del plan están integrados en `main`
-  y documentados en `docs/cierre-funcional-frontend.md` (estado: cierre funcional
-  pendiente de revisión).
+  contra backend `5118e18`): los 13 bloques del alcance original están integrados
+  en `main` y documentados en `docs/cierre-funcional-frontend.md` (estado:
+  **Validado, pendiente de PR**).
 
 ### Estado del backend (histórico vs. verificado en `5118e18`)
 
@@ -508,10 +507,10 @@ Cada entrega informa:
 
 ## 13. Estado y siguiente etapa
 
-La primera fase funcional de los 13 bloques del plan está integrada en `main`
-(`e12059c`) y su revisión de cierre se consolida en `docs/cierre-funcional-frontend.md`.
-Las siguientes etapas deben abordar por separado: (1) la revisión del cierre
-funcional y la decisión sobre integrar la pantalla de auditoría (`GET /api/auditoria`,
-`RF-AUD-07`), y (2) la fase de rediseño visual y simplificación de textos de
-experiencia de usuario. No mezclar rediseños con cambios de contrato ni ampliar el
-backend sin encargo explícito.
+La primera fase funcional de los 13 bloques del alcance original está integrada
+en `main` (`e12059c`) y su cierre figura en `docs/cierre-funcional-frontend.md`
+como **Validado, pendiente de PR**. Las siguientes etapas deben abordar por
+separado: (1) el PR de cierre y la decisión sobre integrar la pantalla de
+auditoría (`GET /api/auditoria`, `RF-AUD-07`), y (2) la fase de rediseño visual
+y simplificación de textos de experiencia de usuario. No mezclar rediseños con
+cambios de contrato ni ampliar el backend sin encargo explícito.

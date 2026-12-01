@@ -1,7 +1,7 @@
 # ReservaX — Plan de implementación del frontend
 
 Fecha de elaboración: 28 de noviembre de 2026.  
-Última actualización: 30 de noviembre de 2026 — **Estado general: Cierre funcional pendiente de revisión** (véase [docs/cierre-funcional-frontend.md](cierre-funcional-frontend.md)).
+Última actualización: 30 de noviembre de 2026 — **Estado del cierre (alcance original de 13 bloques): Validado, pendiente de PR** (véase [docs/cierre-funcional-frontend.md](cierre-funcional-frontend.md)).
 
 ## Base y alcance
 
@@ -409,7 +409,7 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-**Estado actual:** Cierre funcional pendiente de revisión (rama `chore/frontend-functional-closure`, base `main` en `e12059c`, contrastado contra backend `5118e18` en [docs/cierre-funcional-frontend.md](cierre-funcional-frontend.md)).
+**Estado del cierre (alcance original de 13 bloques):** **Validado, pendiente de PR** (rama `chore/frontend-functional-closure`, base `main` en `e12059c`, contrastado contra backend `5118e18` en [docs/cierre-funcional-frontend.md](cierre-funcional-frontend.md), conservando los límites de evidencia registrados).
 
-1. Revisar el informe de cierre funcional de la primera fase (13 bloques sin defectos bloqueantes) y decidir la planificación del requisito pendiente de consulta de auditoría (`RF-AUD-07`, `GET /api/auditoria` ya disponible en backend `5118e18`).
-2. **Siguiente fase (condicionada a la revisión del cierre y a que no aparezcan defectos bloqueantes):** rediseño visual y simplificación de textos de experiencia de usuario, retirando rutas `/api/...`, términos técnicos de DTO y códigos `RF-XX`/`RD-XX` visibles en las 17 pantallas.
+1. Publicar y revisar el PR del cierre funcional de la primera fase (13 bloques sin defectos bloqueantes) y decidir la planificación del requisito pendiente de consulta de auditoría (`RF-AUD-07`, `GET /api/auditoria` ya disponible en backend `5118e18`).
+2. **Siguiente fase (condicionada a la revisión del PR de cierre y a que no aparezcan defectos bloqueantes):** rediseño visual y simplificación de textos de experiencia de usuario, retirando rutas `/api/...`, términos técnicos de DTO y códigos `RF-XX`/`RD-XX` visibles en las 17 pantallas.

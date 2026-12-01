@@ -10,7 +10,7 @@ Aplicación frontend independiente (SPA headless) del sistema académico de rese
 
 ## Requisitos previos
 
-* **Node.js** 22 o superior (verificado con Node.js 24.21.0) y **npm**.
+* **Node.js 24** (entorno comprobado: `Node.js 24.21.0`; recomendado para ejecutar el desarrollo, compilación y `node --test` sobre archivos TypeScript) y **npm**.
 * **Docker Desktop / Docker Compose** (para levantar la API .NET y SQL Server desde el repositorio de backend en entorno local).
 
 ---
