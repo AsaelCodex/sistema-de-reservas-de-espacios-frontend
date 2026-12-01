@@ -144,10 +144,17 @@ evidencia cuando corresponda.
   `GET /api/reportes/solicitudes-por-estado` y `GET /api/reportes/reservas-por-espacio`
   con fechas obligatorias `desde`/`hasta` (`YYYY-MM-DD`, `desde <= hasta`),
   alcance personal (`Estandar`) o global (`Administrador`) y tablas accesibles.
-- Cierre funcional de la primera fase (referencia `main` en `e12059c`, contrastado
-  contra backend `5118e18`): los 13 bloques del alcance original están integrados
-  en `main` y documentados en `docs/cierre-funcional-frontend.md` (estado:
-  **Validado, pendiente de PR**).
+- Cierre funcional de la primera fase (referencia histórica en `main` `5f1b8fa` /
+  PR #17 sobre los 13 bloques originales en `e12059c`, contrastado contra backend
+  `5118e18`): documentado como referencia histórica en `docs/cierre-funcional-frontend.md`.
+- Bloque 14 en `feature/frontend-audit` (**Implementado, pendiente de revisión**):
+  pantalla administrativa de solo lectura `/admin/auditoria` sobre `GET /api/auditoria`
+  (`RF-AUD-07`), con filtros opcionales `usuarioId` (GUID con guiones distinto de cero),
+  `entidad` (`Documento`, `SolicitudPermiso`, `Usuario`) y rango inclusivo de días UTC
+  `desde`/`hasta` (independientes o combinados con `desde <= hasta`, omitiendo vacíos),
+  consulta explícita y actualización manual, distinción entre filtros editados y aplicados,
+  tabla accesible con horas en `America/Santo_Domingo`, despliegue local de `valorAnterior`
+  y `valorNuevo` como texto plano sin interpretar HTML y trazabilidad de IDs.
 
 ### Estado del backend (histórico vs. verificado en `5118e18`)
 
@@ -268,7 +275,7 @@ puede ser `Estandar`. Respetar los valores realmente serializados.
 | GET `/api/correos/{id}` | Consultar detalle de correo en cola | Administrador |
 | GET `/api/reportes/solicitudes-por-estado` | Reporte Core (`?desde=YYYY-MM-DD&hasta=YYYY-MM-DD`) | Autenticado |
 | GET `/api/reportes/reservas-por-espacio` | Reporte negocio (`?desde=YYYY-MM-DD&hasta=YYYY-MM-DD`) | Autenticado |
-| GET `/api/auditoria` | Consulta de historial de auditoría (`?usuarioId=...&entidad=...&desde=...&hasta=...`; expuesto en backend `5118e18`, pendiente en frontend) | Administrador |
+| GET `/api/auditoria` | Consulta de historial de auditoría (`?usuarioId=...&entidad=...&desde=...&hasta=...`, `RF-AUD-07`) | Administrador |
 
 El detalle completo de DTOs y limitaciones consolidadas se encuentra en
 `docs/contrato-api-frontend.md`.
@@ -334,8 +341,7 @@ no renombrarlos sin un adaptador explícito y comprobado.
     horario ya inició, está fuera del horizonte o la cobertura horaria es incompleta, y
     `502`/`503`/`504` ante indisponibilidad o error del proveedor climático (conservando la
     sanitización global de `5xx` en el cliente).
-- **Pendiente de consumo en frontend (expuesto en backend `5118e18`):**
-  - `GET /api/auditoria` (`RF-AUD-07`, reservado a `Administrador`, filtros opcionales `usuarioId`, `entidad` en `{ Documento, SolicitudPermiso, Usuario }`, `desde` y `hasta` en `YYYY-MM-DD`): verificado en vivo (`200` Administrador / `403` Estándar), aún sin ruta ni pantalla en el frontend.
+  - `GET /api/auditoria` (`RF-AUD-07`, reservado a `Administrador`, filtros opcionales `usuarioId`, `entidad` en `{ Documento, SolicitudPermiso, Usuario }`, `desde` y `hasta` en `YYYY-MM-DD`, días UTC inclusivos): devuelve `200` con arreglo de `{ id, usuarioId, accion, tipoEntidad, entidadId, fechaUtc, valorAnterior, valorNuevo }` ordenado por `fechaUtc` descendente y `id` ascendente (`400` con `{ mensaje }` ante filtro inválido, `401` sin sesión, `403` para Estándar). Cubierto por el Bloque 14 (`feature/frontend-audit`, pendiente de revisión).
 - **Pendiente de decisión / ampliación en backend:**
   - Modelo persistido de cuatro entidades relacionadas del negocio (`RF-NEG-01`) y catálogo/disponibilidad de espacios.
   - Ampliación opcional de proyecciones de lectura en listados de solicitudes (`motivoRechazo`, `aprobadorId`, `resueltaEn`), identidad (permisos efectivos) y listado global de reservas (nombre/correo del propietario).
@@ -508,9 +514,11 @@ Cada entrega informa:
 ## 13. Estado y siguiente etapa
 
 La primera fase funcional de los 13 bloques del alcance original está integrada
-en `main` (`e12059c`) y su cierre figura en `docs/cierre-funcional-frontend.md`
-como **Validado, pendiente de PR**. Las siguientes etapas deben abordar por
-separado: (1) el PR de cierre y la decisión sobre integrar la pantalla de
-auditoría (`GET /api/auditoria`, `RF-AUD-07`), y (2) la fase de rediseño visual
-y simplificación de textos de experiencia de usuario. No mezclar rediseños con
-cambios de contrato ni ampliar el backend sin encargo explícito.
+en `main` (`5f1b8fa`, PR #17) y su cierre figura como referencia histórica en
+`docs/cierre-funcional-frontend.md`. El Bloque 14 (`feature/frontend-audit`)
+implementa la consulta administrativa de auditoría (`GET /api/auditoria`,
+`RF-AUD-07`) y queda en estado **Implementado, pendiente de revisión**; `RF-NEG-01`
+permanece como pendiente del backend. Las siguientes etapas son: (1) revisar e
+integrar el Bloque 14, y (2) la fase de rediseño visual y simplificación de textos
+de experiencia de usuario. No mezclar rediseños con cambios de contrato ni ampliar
+el backend sin encargo explícito.

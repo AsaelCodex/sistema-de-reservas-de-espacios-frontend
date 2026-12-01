@@ -119,7 +119,7 @@ Proyección verificada de lectura y operación (`ReservasController.Proyectar`):
 | Cola de correos | `GET /api/correos/{id}` | Administrador | `200` con la misma proyección del listado, `401`, `403` o `404` con `{ error: "El correo solicitado no existe." }` si el GUID no corresponde a un registro. |
 | Reportes | `GET /api/reportes/solicitudes-por-estado` | Autenticado | Query obligatoria `?desde=YYYY-MM-DD&hasta=YYYY-MM-DD` (`desde <= hasta`, días UTC). Devuelve grupos por estado y total (propios para Estándar, globales para Administrador). |
 | Reportes | `GET /api/reportes/reservas-por-espacio` | Autenticado | Query obligatoria `?desde=YYYY-MM-DD&hasta=YYYY-MM-DD` (fecha de calendario de reserva). Devuelve cantidad, horas totales, duración promedio por espacio y totales sobre reservas Confirmadas y Finalizadas. |
-| Auditoría *(pendiente en frontend)* | `GET /api/auditoria` | Administrador | Query opcional `?usuarioId=<GUID>&entidad=Documento\|SolicitudPermiso\|Usuario&desde=YYYY-MM-DD&hasta=YYYY-MM-DD` (días UTC). `200` con arreglo de `{ id, usuarioId, accion, tipoEntidad, entidadId, fechaUtc, valorAnterior, valorNuevo }`; `400` (`{ mensaje }`) por filtro inválido; `401` sin sesión; `403` para Estándar. Expuesto en backend `5118e18`, aún no consumido por el frontend. |
+| Auditoría | `GET /api/auditoria` | Administrador | Query opcional `?usuarioId=<GUID>&entidad=Documento\|SolicitudPermiso\|Usuario&desde=YYYY-MM-DD&hasta=YYYY-MM-DD` (omitiendo parámetros vacíos; días UTC inclusivos). `200` con arreglo de `{ id, usuarioId, accion, tipoEntidad, entidadId, fechaUtc, valorAnterior, valorNuevo }` ordenado por `fechaUtc` descendente y `id` ascendente; `400` (`{ mensaje }`) por filtro inválido; `401` sin sesión; `403` para Estándar. Consumido en `/admin/auditoria` (Bloque 14). |
 
 ### Administración de usuarios
 
@@ -176,12 +176,24 @@ El servidor omite grupos sin registros. En un período vacío devuelve `grupos: 
 
 El controlador devuelve `400` por fechas ausentes o inválidas con `{ mensaje }`, `401` sin sesión válida, `403` si el actor es inválido y contempla `500` en su rama de error. El cliente común conserva la sesión ante `403`, invalida solo el token de la petición ante `401` y sanitiza los `5xx`.
 
+### Auditoría
+
+RF-AUD-07, RD-06 y RD-08. `AuditoriaController` (`GET /api/auditoria`) requiere rol `Administrador` (`[RequiereRol(NivelOperacion.Administrador)]`) y delega en `ConsultaHistorialAuditoriaService` y `ConsultaHistorialAuditoria`.
+
+- **Filtros opcionales (`FiltrosAuditoriaRequest`, `ConvertEmptyStringToNull = false`, omitir parámetros vacíos):**
+  - `usuarioId`: GUID con guiones (formato exacto `D`) distinto de `00000000-0000-0000-0000-000000000000`.
+  - `entidad`: `Documento`, `SolicitudPermiso` o `Usuario`.
+  - `desde` / `hasta`: `YYYY-MM-DD`, días UTC inclusivos (`desde` y `hasta` pueden enviarse de forma independiente o juntos con `desde <= hasta`; sin filtro superior si `hasta` es `9999-12-31`).
+  - No existen filtros de acción, paginación remota, entidades adicionales ni endpoint de detalle.
+- **Respuesta `200 OK`:** arreglo de `RegistroAuditoria` ordenado por `fechaUtc` descendente y `id` ascendente: `{ id, usuarioId, accion, tipoEntidad, entidadId, fechaUtc, valorAnterior, valorNuevo }`. `fechaUtc` se interpreta como UTC (con o sin `Z`) y se presenta en `America/Santo_Domingo`. `valorAnterior` y `valorNuevo` son cadenas (normalmente JSON serializado) que el frontend despliega localmente como texto plano sin interpretar HTML.
+- **Errores:** `400` (`{ mensaje }`) ante filtros inválidos, `401` sin sesión válida, `403` para usuarios sin rol `Administrador`, y `5xx` sanitizados por el cliente HTTP.
+
 ---
 
 ## 6. Diferencias documentadas y alcances pendientes de backend
 
 1. **Evolución respecto al estado histórico de `AGENTS.md` §3:** El backend actualizado sobre el que se planificó `docs/ReservaX_Plan_Frontend.md` ya incorpora endpoints para evaluación climática (`/api/reservas/{id}/evaluacion-climatica`), documentos (`/api/documentos`), notificaciones internas (`/api/notificaciones`), preferencia de correo (`/api/usuarios/yo/notificaciones-correo`), detalle de correo (`/api/correos/{id}`) y reportes (`/api/reportes/*`), los cuales figuraban como pendientes en la base histórica inicial.
 2. **Transporte de activación y URL pública (resuelto en Bloque 02):** La pantalla de React atiende `/activar?token=...` (sin interceptar `/activar` en Vite), mientras que el canje público (`GET /api/activaciones?token=...`) y el reenvío (`POST /api/activaciones/reenviar` con `{ correo }`) viajan bajo `/api` con `auth: false`. El backend genera los enlaces de activación usando `APP_PUBLIC_BASE_URL=http://localhost:5173`.
-3. **Auditoría (`RF-AUD-01` a `RF-AUD-07`):** En la revisión inicial del plan se registró como ausente (evidencia histórica de una versión previa del servidor). Sin embargo, en el backend vigente `5118e18` (`AuditoriaController.cs` + `ConsultaHistorialAuditoriaService.cs`), `GET /api/auditoria` **ya está implementado y verificado en vivo** (`200` Administrador / `403` Estándar). Su pantalla y consumo quedan registrados como **requisito pendiente del frontend**, fuera del alcance de los 13 bloques ya cerrados.
+3. **Auditoría (`RF-AUD-01` a `RF-AUD-07`):** En la revisión inicial del plan se registró como ausente (evidencia histórica de una versión previa del servidor). En el backend vigente `5118e18` (`AuditoriaController.cs` + `ConsultaHistorialAuditoriaService.cs`), `GET /api/auditoria` está implementado y ahora consumido por la pantalla administrativa `/admin/auditoria` (Bloque 14, `feature/frontend-audit`, pendiente de revisión), cubriendo `RF-AUD-07`.
 4. **Restablecimiento administrativo (`RF-CA-13`):** la revisión de `5118e18` confirma que el servicio actual bloquea el acceso con la credencial anterior y registra el evento de auditoría. La entrega del correo depende del procesador y del transporte configurado.
 5. **Catálogo de espacios y cuatro entidades relacionadas (`RF-NEG-01`):** `espacio` continúa siendo un campo de texto en `POST /api/reservas`; no existen endpoints de catálogo ni calendario público de disponibilidad.

@@ -30,6 +30,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | 11 | `feature/frontend-users-admin` | Usuarios, roles, estado y acción de recuperación | 01 | Validado |
 | 12 | `feature/frontend-mail-queue` | Consulta administrativa de correos | 01 y datos de 02/03/10 | Validado e integrado en `main` |
 | 13 | `feature/frontend-reports` | Reportes Core y negocio con fechas | 05 y 07 para datos verificables | Validado |
+| 14 | `feature/frontend-audit` | Consulta administrativa de auditoría (`RF-AUD-07`) | Cierre de primera fase integrado en `main` y `GET /api/auditoria` en backend `5118e18` | Implementado, pendiente de revisión |
 
 Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completos y revisables; no exige construir primero todo el diseño visual ni generar carpetas vacías para todos los módulos.
 
@@ -385,13 +386,28 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 **Recorrido manual**. Inicia sesión con una cuenta Estándar con solicitudes y reservas conocidas y abre `/reportes`. Selecciona cada reporte y consulta un período que incluya los datos. Edita las fechas y comprueba que la tabla mantiene el rango aplicado hasta enviar otra consulta. Consulta un rango sin registros y repite con Administrador para verificar el alcance global. Navega con Tab y Enter y repite a 390 px. El recorrido reproducible es `node tests/reportes.browser.mjs`, con Vite en 5173, Chrome con depuración en 9241 y la API Docker local en 5137 con salida a archivos `.eml`.
 
+## 14. Consulta administrativa de auditoría (RF-AUD-07)
+
+- Pantalla administrativa de solo lectura `/admin/auditoria` sobre `GET /api/auditoria`.
+- Filtros opcionales omitiendo parámetros vacíos: `usuarioId` (GUID con guiones distinto de `Guid.Empty`), `entidad` (`Documento`, `SolicitudPermiso` o `Usuario`) y rango inclusivo de días UTC `desde`/`hasta` (independientes o combinados con `desde <= hasta`). Sin filtros de acción, paginación remota, entidades adicionales ni endpoint de detalle.
+- Consulta explícita y actualización manual, distinguiendo filtros editados de los aplicados al resultado.
+- Tabla accesible con fecha en `America/Santo_Domingo`, usuario (resolviendo nombre/correo desde `GET /api/usuarios` como mejora opcional y conservando siempre el ID con fallback), acción, entidad con `entidadId` y despliegue local de `valorAnterior` y `valorNuevo` como texto plano sin interpretar HTML.
+
+**Estado.** Implementado, pendiente de revisión.
+
+- **Contrato contrastado.** Backend local `5118e18` (`AuditoriaController`, `FiltrosAuditoriaRequest`, `ConsultaHistorialAuditoriaService`, `ConsultaHistorialAuditoria`, `RegistroAuditoria` y `EventoAuditoria`), además de inspección de serialización JSON en vivo contra `127.0.0.1:5137`: 8 campos camelCase (`id`, `usuarioId`, `accion`, `tipoEntidad`, `entidadId`, `fechaUtc`, `valorAnterior`, `valorNuevo`), orden `fechaUtc` descendente y `id` ascendente. Véase el [contrato HTTP](contrato-api-frontend.md#auditoría).
+- **Verificación real en Chrome y API (`node tests/auditoria.browser.mjs`, Vite `127.0.0.1:5173`, Chrome CDP `9241`, API Docker `127.0.0.1:5137`):** redirección sin sesión a `/login`; cuenta Estándar sin enlace administrativo, vista de acceso denegado y `403` real en `GET /api/auditoria`; Administrador con enlace `/admin/auditoria`, consulta inicial, generación de evento real `DesactivarUsuario` sobre cuenta temporal y aparición tras pulsar `Actualizar`; filtros individuales (`usuarioId`, `entidad`, `desde`, `hasta`), aviso de filtros editados sin disparar peticiones automáticas, filtros combinados, resultado vacío en rango futuro, despliegue local de `valorAnterior`/`valorNuevo` con `0` peticiones HTTP extra, validación con foco en rango invertido y presentación móvil (`375x667` y `390x844`) sin desbordamiento horizontal (`0` errores de consola y `0` excepciones).
+- **Verificación simulada:** en Chrome (vía CDP `Fetch` controlado, sin alterar SQL ni backend) se comprobó que `valorAnterior`/`valorNuevo` con etiquetas `<img onerror=...>` y `<script>` se renderizan estrictamente como texto plano sin ejecutar código, y que respuestas tardías tras cambio de consulta o cierre de sesión se cancelan/descartan sin sobrescribir ni filtrar datos. En Node (`src/features/auditoria/auditoriaService.test.ts`) se cubrieron validación de GUID/entidades/fechas, omisión de vacíos, respuestas vacías/inválidas, `400`, `401` acotado, `403` sin cerrar sesión, red, `5xx` sanitizados, deduplicación, reemplazo y aislamiento entre sesiones.
+- **Verificación local:** `npm test` (102 pruebas aprobadas, 0 fallos), `npm run lint` (0 errores), `npm run build` (`tsc -b && vite build` exitoso) y `git diff --check` limpio.
+- **Límites y no verificados:** sin modificar backend ni reloj del servidor, no se forzaron en vivo fallos `5xx` ni corte de red real (cubiertos en pruebas simuladas de Node); la presentación móvil se verificó en emulación de Chrome (`375x667` y `390x844`) y no en dispositivo físico. `RF-NEG-01` permanece pendiente del backend.
+
 ## Pendientes de backend y decisiones compartidas
 
 | Tema | Evidencia o limitación | Consecuencia |
 |---|---|---|
 | Activación y correo | Resuelto en bloque 02: pantalla `/activar?token=...`, API `/api/activaciones` y `/api/activaciones/reenviar` (`auth: false`) | El backend genera enlaces con `APP_PUBLIC_BASE_URL=http://localhost:5173` sin interceptar `/activar` en Vite |
 | Restablecimiento forzado | El backend bloquea la credencial anterior, revoca sesiones y registra auditoría al encolar el código | La prueba real confirmó el bloqueo y la revocación. La entrega depende del transporte de correo |
-| Auditoría | Expuesto en el backend `5118e18` mediante `GET /api/auditoria` (verificado `200` Admin / `403` Estándar; sustituye la nota histórica inicial) | Requisito pendiente en frontend (`RF-AUD-07`): no forma parte de los 13 bloques cerrados; requiere un bloque adicional si se incorpora antes de la entrega final |
+| Auditoría | Expuesto en el backend `5118e18` mediante `GET /api/auditoria` y consumido en `/admin/auditoria` por el Bloque 14 (`feature/frontend-audit`) | `RF-AUD-07` queda cubierto por el Bloque 14 (pendiente de revisión e integración en `main`) |
 | Cuatro entidades de negocio relacionadas | RF-NEG-01 exige modelo persistente, no cuatro pantallas o entidades Core | Verificación y posible ampliación backend separada; este plan no certifica su cumplimiento |
 | Motivo del rechazo | No está en la proyección de solicitudes listadas | Ampliar DTO si debe permanecer consultable tras recarga |
 | Permisos efectivos | Identidad no devuelve capacidades concedidas | Manejar 403 y evitar inferencias de autorización irrevocables en UI |
@@ -409,7 +425,9 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-**Estado del cierre (alcance original de 13 bloques):** **Validado, pendiente de PR** (rama `chore/frontend-functional-closure`, base `main` en `e12059c`, contrastado contra backend `5118e18` en [docs/cierre-funcional-frontend.md](cierre-funcional-frontend.md), conservando los límites de evidencia registrados).
+**Estado del cierre de primera fase (referencia histórica de 13 bloques):** integrado en `main` (`5f1b8fa`, PR #17; detalle en [docs/cierre-funcional-frontend.md](cierre-funcional-frontend.md)).
 
-1. Publicar y revisar el PR del cierre funcional de la primera fase (13 bloques sin defectos bloqueantes) y decidir la planificación del requisito pendiente de consulta de auditoría (`RF-AUD-07`, `GET /api/auditoria` ya disponible en backend `5118e18`).
-2. **Siguiente fase (condicionada a la revisión del PR de cierre y a que no aparezcan defectos bloqueantes):** rediseño visual y simplificación de textos de experiencia de usuario, retirando rutas `/api/...`, términos técnicos de DTO y códigos `RF-XX`/`RD-XX` visibles en las 17 pantallas.
+**Estado del Bloque 14 (`feature/frontend-audit`, `RF-AUD-07`):** **Implementado, pendiente de revisión.**
+
+1. Revisar el Bloque 14 (`feature/frontend-audit`, consulta administrativa de auditoría en `/admin/auditoria`) y validar su integración en `main`, conservando `RF-NEG-01` como pendiente del backend.
+2. **Siguiente fase (tras integrar el Bloque 14):** rediseño visual y simplificación de textos de experiencia de usuario, retirando rutas `/api/...`, términos técnicos de DTO y códigos `RF-XX`/`RD-XX` visibles en las pantallas anteriores.
