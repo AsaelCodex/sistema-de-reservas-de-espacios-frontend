@@ -21,6 +21,7 @@ import {
   clasificarErrorCrearSolicitudPermiso,
   clasificarErrorResolverSolicitudPermiso,
   esSolicitudPropia,
+  formatearNombrePermisoVisible,
   PERMISO_CREAR_RESERVA,
   validarListaSolicitudesPermiso,
   validarSolicitudPermisoItem,
@@ -485,5 +486,10 @@ describe('permisosService y contratos de solicitudes de permisos (Bloque 05)', (
     resolverAntigua(jsonResponse(200, []))
     const resultadoObsoleto = await promesaAntigua
     assert.equal(resultadoObsoleto, null)
+  })
+
+  it('presenta CrearReserva como "Crear reservas" solo en interfaz sin alterar el valor de contrato', () => {
+    assert.equal(PERMISO_CREAR_RESERVA, 'CrearReserva')
+    assert.equal(formatearNombrePermisoVisible(PERMISO_CREAR_RESERVA), 'Crear reservas')
   })
 })

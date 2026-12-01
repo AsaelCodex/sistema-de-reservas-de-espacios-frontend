@@ -14,6 +14,17 @@ export type PermisoCodigo = 'CrearReserva'
 export const PERMISO_CREAR_RESERVA: PermisoCodigo = 'CrearReserva'
 
 /**
+ * Etiqueta legible para presentación en interfaz.
+ * Conserva el código técnico (`CrearReserva`) intacto en el contrato HTTP.
+ */
+export function formatearNombrePermisoVisible(permiso: PermisoCodigo): string {
+  if (permiso === PERMISO_CREAR_RESERVA) {
+    return 'Crear reservas'
+  }
+  return permiso
+}
+
+/**
  * Estados reales de una solicitud de permiso (D-GP-06, RF-GP-01 a RF-GP-06).
  * `Aprobada` es un estado transitorio atravesado dentro de la operación de aprobación;
  * el servidor persiste el estado final `Aplicada`. Se admite `Aprobada` en validación
