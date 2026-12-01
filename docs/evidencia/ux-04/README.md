@@ -12,9 +12,10 @@ Capturas antes y después tomadas en Google Chrome contra la API local de Reserv
 ## Gestión de reservas (`/admin/reservas`)
 
 - Escritorio (antes): [ux04-before-admin-reservas-desktop.png](ux04-before-admin-reservas-desktop.png)
-- Escritorio (después): [ux04-after-admin-reservas-desktop.png](ux04-after-admin-reservas-desktop.png)
+- Escritorio (después, viewport `1280×800`): [ux04-after-admin-reservas-desktop.png](ux04-after-admin-reservas-desktop.png)
+- Escritorio (después, detalle desplegable de IDs): [ux04-after-admin-reservas-desktop-ids.png](ux04-after-admin-reservas-desktop-ids.png)
 - Móvil (antes): [ux04-before-admin-reservas-mobile.png](ux04-before-admin-reservas-mobile.png)
-- Móvil (después): [ux04-after-admin-reservas-mobile.png](ux04-after-admin-reservas-mobile.png)
+- Móvil (después, viewport `375×812`): [ux04-after-admin-reservas-mobile.png](ux04-after-admin-reservas-mobile.png)
 
 ## Usuarios (`/admin/usuarios`)
 
@@ -26,9 +27,10 @@ Capturas antes y después tomadas en Google Chrome contra la API local de Reserv
 ## Cola de correos (`/admin/correos`)
 
 - Escritorio (antes): [ux04-before-admin-correos-desktop.png](ux04-before-admin-correos-desktop.png)
-- Escritorio (después): [ux04-after-admin-correos-desktop.png](ux04-after-admin-correos-desktop.png)
+- Escritorio (después, viewport `1280×800`): [ux04-after-admin-correos-desktop.png](ux04-after-admin-correos-desktop.png)
 - Móvil (antes): [ux04-before-admin-correos-mobile.png](ux04-before-admin-correos-mobile.png)
-- Móvil (después): [ux04-after-admin-correos-mobile.png](ux04-after-admin-correos-mobile.png)
+- Móvil (después, viewport `375×812` — botón «Actualizar listado»): [ux04-after-admin-correos-mobile.png](ux04-after-admin-correos-mobile.png)
+- Móvil (después, viewport `375×812` — estado «Actualizando...»): [ux04-after-admin-correos-mobile-loading.png](ux04-after-admin-correos-mobile-loading.png)
 
 ## Auditoría (`/admin/auditoria`)
 
@@ -55,6 +57,8 @@ Capturas antes y después tomadas en Google Chrome contra la API local de Reserv
   - **Revisión transversal:** `0` errores de consola, `0` excepciones no controladas, ausencia de `/api/`, `RF-XX`, `RD-XX`, `Bloque XX`, `DTO` y `TimeSpan` en las cinco pantallas administrativas, `AccessDeniedView` y `NotFoundView`, y `0` desbordamientos horizontales en escritorio (`1280×800`), móvil (`375×812`) y zoom al 200 % (`640×400`).
 - **Evidencia simulada (intercepción controlada CDP Fetch y pruebas unitarias):**
   - Respuesta `404` simulada en `GET /api/correos/{id}` verificando el mensaje controlado «El correo solicitado no existe.» en el panel de detalle.
+  - Prueba controlada de longitudes máximas en `/admin/reservas` (espacio de 200 caracteres, nombre y correo extensos y horarios con 7 dígitos fraccionarios `09:00:00.1234567` / `11:30:59.9876543`): `Espacio` (`152 px`) y `Solicitante` (`176 px`) se mantienen legibles, las fracciones se conservan íntegras en dos líneas, la tabla permite desplazamiento horizontal interno y la página mantiene `0` desbordamiento horizontal en `1280 px`, `375 px` y zoom al `200 %`.
+  - Prueba controlada del estado de carga en `/admin/correos` a `375 px`: tanto «Actualizar listado» como «Actualizando...» caben íntegros dentro del botón (`scrollWidth === clientWidth`, `307 px`, sin recorte ni desbordamiento).
   - Suite de 104 pruebas unitarias (`npm test`) cubriendo doble envío, respuestas tardías, concurrencia, `403`/`404`/`409`/`5xx`, precisión de horarios y preservación textual de valores auditados.
 - **Limitaciones y alcances fuera de esta fase:**
   - `RF-NEG-01` (cuatro entidades relacionadas de negocio y catálogo/disponibilidad de espacios) sigue pendiente en el backend; completar el rediseño UX no certifica ese requisito.
