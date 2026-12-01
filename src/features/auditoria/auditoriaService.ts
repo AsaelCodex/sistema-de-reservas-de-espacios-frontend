@@ -207,15 +207,7 @@ function validarRegistroAuditoria(raw: unknown): RegistroAuditoria {
 }
 
 export function formatearValorAuditoriaTexto(valor: string): string {
-  if (!valor.trim()) {
-    return 'Sin valor registrado'
-  }
-  try {
-    const parsed: unknown = JSON.parse(valor)
-    return JSON.stringify(parsed, null, 2)
-  } catch {
-    return valor
-  }
+  return valor === '' ? 'Sin valor registrado' : valor
 }
 
 type Opciones = Pick<HttpRequestOptions, 'signal' | 'fetchImpl' | 'config'>

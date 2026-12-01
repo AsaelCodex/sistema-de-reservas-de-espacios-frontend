@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { getSessionToken, setSessionToken } from '../../shared/api/httpClient.ts'
 import {
   ENTIDADES_AUDITORIA,
@@ -174,11 +176,8 @@ test('construye GET /api/auditoria omitiendo parámetros vacíos y respetando no
 
 test('acepta respuestas vacías, valores vacíos o HTML como texto y rechaza formatos inválidos', async () => {
   assert.equal(formatearValorAuditoriaTexto(''), 'Sin valor registrado')
-  assert.equal(
-    formatearValorAuditoriaTexto('<img src=x onerror=alert(1)>'),
-    '<img src=x onerror=alert(1)>',
-  )
-  assert.match(formatearValorAuditoriaTexto('{"a":1}'), /"a": 1/)
+  assert.equal(formatearValorAuditoriaTexto('   '), '   ')
+  assert.equal(formatearValorAuditoriaTexto('{"a":1}'), '{"a":1}')
 
   setSessionToken('sesion-admin')
   try {
@@ -373,4 +372,27 @@ test('evita duplicados, descarta respuestas reemplazadas y aísla logout o cambi
   // limpiar() cancela y vuelve a inicial
   consulta.limpiar()
   assert.equal(estados.at(-1)?.estado, 'inicial')
+})
+
+test('conserva textualmente valorAnterior y valorNuevo sin JSON.parse ni pérdida de precisión ni HTML interpretado', () => {
+  const enteroGrande = '{"folio":9007199254740993}'
+  const decimalPreciso = '{"monto":1234567890.12345678901234567890}'
+  const conEspaciosYSaltos = '  línea 1\n\tlínea 2  \n'
+  const soloEspacios = '   \t '
+  const htmlLiteral = '<img src=x onerror="alert(1)"><script>alert(2)</script>'
+
+  assert.equal(formatearValorAuditoriaTexto(''), 'Sin valor registrado')
+  assert.equal(formatearValorAuditoriaTexto(soloEspacios), soloEspacios)
+  assert.equal(formatearValorAuditoriaTexto(enteroGrande), enteroGrande)
+  assert.equal(formatearValorAuditoriaTexto(decimalPreciso), decimalPreciso)
+  assert.equal(formatearValorAuditoriaTexto(conEspaciosYSaltos), conEspaciosYSaltos)
+  assert.equal(formatearValorAuditoriaTexto(htmlLiteral), htmlLiteral)
+
+  const markup = renderToStaticMarkup(
+    createElement('pre', null, formatearValorAuditoriaTexto(htmlLiteral)),
+  )
+  assert.equal(
+    markup,
+    '<pre>&lt;img src=x onerror=&quot;alert(1)&quot;&gt;&lt;script&gt;alert(2)&lt;/script&gt;</pre>',
+  )
 })
