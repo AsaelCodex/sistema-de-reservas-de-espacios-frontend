@@ -19,6 +19,8 @@ export interface AppLayoutProps {
   readonly children: ReactNode
 }
 
+type DestinoFocoPostCierre = 'boton' | 'contenido' | 'escritorio' | null
+
 const DESKTOP_MEDIA_QUERY = '(min-width: 960px)'
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -62,6 +64,7 @@ export function AppLayout({ rutaActual, children }: AppLayoutProps) {
   const [menuAbierto, setMenuAbierto] = useState(false)
 
   const cerrandoRef = useRef(false)
+  const focoPendienteRef = useRef<DestinoFocoPostCierre>(null)
   const menuButtonRef = useRef<HTMLButtonElement | null>(null)
   const closeButtonRef = useRef<HTMLButtonElement | null>(null)
   const sidebarRef = useRef<HTMLElement | null>(null)
@@ -70,18 +73,38 @@ export function AppLayout({ rutaActual, children }: AppLayoutProps) {
   const menuMovilActivo = !esEscritorio && menuAbierto
   const menuMovilOculto = !esEscritorio && !menuAbierto
 
-  const cerrarMenu = useCallback((destinoFoco: 'boton' | 'contenido' | 'ninguno') => {
+  const cerrarMenu = useCallback((destinoFoco: DestinoFocoPostCierre) => {
+    focoPendienteRef.current = destinoFoco
     setMenuAbierto(false)
-    if (destinoFoco === 'boton') {
-      window.requestAnimationFrame(() => {
-        menuButtonRef.current?.focus()
-      })
-    } else if (destinoFoco === 'contenido') {
-      window.requestAnimationFrame(() => {
-        mainRef.current?.focus()
-      })
-    }
   }, [])
+
+  useEffect(() => {
+    if (menuMovilActivo) {
+      return
+    }
+
+    const destino = focoPendienteRef.current
+    if (!destino) {
+      return
+    }
+    focoPendienteRef.current = null
+
+    if (destino === 'boton') {
+      menuButtonRef.current?.focus()
+      return
+    }
+
+    if (destino === 'contenido') {
+      mainRef.current?.focus()
+      return
+    }
+
+    if (destino === 'escritorio') {
+      const enlaceActivo =
+        sidebarRef.current?.querySelector<HTMLElement>('.nav-link-active')
+      ;(enlaceActivo ?? mainRef.current)?.focus()
+    }
+  }, [menuMovilActivo, esEscritorio, rutaActual])
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -89,10 +112,17 @@ export function AppLayout({ rutaActual, children }: AppLayoutProps) {
     }
     const mediaQuery = window.matchMedia(DESKTOP_MEDIA_QUERY)
     function handleMediaChange(event: MediaQueryListEvent) {
-      setEsEscritorio(event.matches)
       if (event.matches) {
+        const focoEnCerrar =
+          closeButtonRef.current !== null &&
+          document.activeElement instanceof Node &&
+          closeButtonRef.current.contains(document.activeElement)
+        if (focoEnCerrar) {
+          focoPendienteRef.current = 'escritorio'
+        }
         setMenuAbierto(false)
       }
+      setEsEscritorio(event.matches)
     }
     mediaQuery.addEventListener('change', handleMediaChange)
     return () => {
@@ -174,6 +204,7 @@ export function AppLayout({ rutaActual, children }: AppLayoutProps) {
     }
     cerrandoRef.current = true
     setCerrando(true)
+    focoPendienteRef.current = null
     setMenuAbierto(false)
     try {
       await cerrarSesion()
