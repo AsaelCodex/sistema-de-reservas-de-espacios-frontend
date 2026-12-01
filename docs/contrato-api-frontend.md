@@ -115,8 +115,8 @@ Proyección verificada de lectura y operación (`ReservasController.Proyectar`):
 | Usuarios (Admin) | `PUT /api/usuarios/{id}/rol` | Administrador | Cuerpo `{ rol }` con `Administrador` o `Estandar` (el servicio ignora mayúsculas y espacios exteriores). `200` con `{ id, rol, mensaje }`, `400` por rol inválido o ausente, `401` sin sesión, `403` sin rol de administrador, `404` si el usuario no existe. |
 | Usuarios (Admin) | `PUT /api/usuarios/{id}/estado` | Administrador | Cuerpo `{ activo }` booleano obligatorio. `200` con `{ id, activo, mensaje }`, `400` si el valor falta o es inválido, `401` sin sesión, `403` sin rol de administrador o por autodesactivación, `404` si el usuario no existe. |
 | Usuarios (Admin) | `PUT /api/usuarios/{id}/contrasena` | Administrador | Sin cuerpo. `200` con `{ id, mensaje }` al solicitar el restablecimiento. `401` sin sesión, `403` sin rol de administrador y `404` si el usuario no existe. |
-| Cola de correos | `GET /api/correos` | Administrador | Lista correos en cola con destinatario, asunto, estado, intentos, creación, envío y último error público. |
-| Cola de correos | `GET /api/correos/{id}` | Administrador | Detalle de un correo en cola (sin cuerpo del mensaje). En `404` puede responder `{ error: "..." }`. |
+| Cola de correos | `GET /api/correos` | Administrador | `200` con un arreglo de hasta 200 registros, `401` sin sesión válida y `403` para Estándar. |
+| Cola de correos | `GET /api/correos/{id}` | Administrador | `200` con la misma proyección del listado, `401`, `403` o `404` con `{ error: "El correo solicitado no existe." }` si el GUID no corresponde a un registro. |
 | Reportes | `GET /api/reportes/solicitudes-por-estado` | Autenticado | Query obligatoria `?desde=YYYY-MM-DD&hasta=YYYY-MM-DD` (`desde <= hasta`, días UTC). Devuelve grupos por estado y total (propios para Estándar, globales para Administrador). |
 | Reportes | `GET /api/reportes/reservas-por-espacio` | Autenticado | Query obligatoria `?desde=YYYY-MM-DD&hasta=YYYY-MM-DD` (fecha de calendario de reserva). Devuelve cantidad, horas totales, duración promedio por espacio y totales sobre reservas Confirmadas y Finalizadas. |
 
@@ -144,6 +144,21 @@ El servidor requiere contenido no vacío, un nombre recortado de hasta 260 carac
 | `ReservaConfirmada` | Propietario de la reserva |
 
 `PreferenciaNotificacionesController` opera sobre el usuario de la sesión. El DTO de escritura distingue `false` de un valor ausente o nulo. La preferencia se aplica al correo de nuevas notificaciones y conserva la entrega interna, la cola existente y los correos de activación y recuperación. La evidencia del recorrido figura en el [plan del Bloque 10](ReservaX_Plan_Frontend.md#10-notificaciones-y-preferencia-de-correo).
+
+### Cola de correos
+
+RF-NOT-11, RD-06 y RD-08. `CorreosController` proyecta ambos GET con el mismo objeto.
+
+| Campo | Tipo y significado |
+| --- | --- |
+| `id` | GUID del correo. El detalle también puede resolver registros fuera del límite del listado. |
+| `destinatario`, `asunto` | Cadenas presentadas como texto plano. |
+| `estado` | `Pendiente` mientras espera el primer intento o un reintento, `Enviado` al completar el transporte o `Fallido` al alcanzar tres fallos. El procesamiento y el reintento carecen de estados técnicos propios. |
+| `intentos` | Entero que cuenta los intentos fallidos. Un envío exitoso conserva el número de fallos anteriores. |
+| `fechaCreacion`, `fechaEnvio` | Instantes UTC de creación y envío. `fechaEnvio` es nullable. El cliente interpreta ISO-8601 sin sufijo como UTC y presenta ambos instantes en `America/Santo_Domingo`. |
+| `ultimoError` | Cadena nullable. `ErrorPublicoCorreo.ParaConsulta` reemplaza cualquier error almacenado, incluso histórico, por «No se pudo enviar el correo.». La pantalla omite variantes desconocidas. |
+
+El listado ordena por creación descendente y luego por identificador. Los GET devuelven exclusivamente los metadatos indicados. La pantalla usa un mensaje local para el `404` del detalle. El estado `Enviado` acredita que se completó el transporte del servidor, que puede consistir en escribir un archivo `.eml`. La recepción en el buzón queda fuera del alcance del estado.
 
 ---
 

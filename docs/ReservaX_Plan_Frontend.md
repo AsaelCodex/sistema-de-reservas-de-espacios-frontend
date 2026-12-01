@@ -352,7 +352,15 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 - Verificar el tratamiento de `{ error: "..." }` en el 404 del detalle: el cliente común puede requerir reconocer esa clave como mensaje controlado o usar su mensaje genérico.
 - El envío, credenciales SMTP y política de reintentos pertenecen al backend. Los filtros locales deben identificarse como filtros sobre datos cargados: no hay que asumir paginación o filtros remotos inexistentes.
 
-**Aceptación:** un Administrador puede seguir la evolución de un correo; un Estándar no consulta cola ni detalle; no aparecen cuerpos, códigos de recuperación ni configuración privada de SMTP.
+**Estado**. Implementado, pendiente de revisión.
+
+- **Contrato contrastado**. En el backend local `5118e18` se revisaron `CorreosController`, su proyección, `ListadoCorreosService`, `ColaCorreosRepository`, `CorreoEnCola`, `EstadoCorreo`, `ProcesadorColaCorreos`, `ErrorPublicoCorreo` y las pruebas de controlador, HTTP, procesamiento, persistencia y auditoría. La proyección usa el mensaje público fijo incluso para un error histórico. El detalle de campos y estados figura en el [contrato HTTP](contrato-api-frontend.md#cola-de-correos).
+- **Chrome y API real**. Con Vite en el puerto 5173 y la API Docker en el 5137, se verificaron los dos `403` y la ausencia de acceso y navegación para Estándar. Un Administrador consultó listado y detalle. Una solicitud de recuperación generó un registro que apareció al refrescar y el detalle actualizado mostró `Enviado` con fecha de envío. Se comprobó el `404` real con `{ error }`, el uso de Enter y Escape con retorno del foco y la ausencia de desbordamiento a 390 px.
+- **Simulaciones**. En Chrome se redirigió una consulta de detalle hacia un GUID inexistente de la API real y se comprobó que desaparecían los metadatos anteriores. Se retuvo una respuesta para comprobar selección rápida. En Node se cubrieron los tres estados, errores de transporte como datos simulados, fechas nulas, respuestas inválidas, `401`, `403`, `404`, red, `503`, duplicados y respuestas obsoletas por reemplazo o cambio de sesión.
+- **Verificación local**. `npm test` (92 pruebas aprobadas), `npm run lint` y `npm run build`.
+- **Límites**. El estado `Fallido` y el reintento se cubren mediante simulaciones y lectura del código. La recepción en un buzón quedó fuera de la verificación.
+
+**Recorrido manual**. Con una cuenta Estándar activa, abre `/admin/correos` y confirma el acceso denegado. Entra como Administrador, abre un correo y cierra el detalle con Escape. Desde una ventana privada, solicita la recuperación para una cuenta temporal activa. Actualiza el listado, abre el nuevo registro y actualiza su detalle para comprobar el estado y la fecha de envío. Repite la navegación a 390 px. Para comprobar el `404` en la API, consulta un GUID inexistente con una sesión administrativa.
 
 ## 13. Reportes
 
@@ -389,4 +397,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Publicar el PR del Bloque 11 (Administración de usuarios) desde `feature/frontend-users-admin`. Tras su merge y la actualización de `main`, comenzar el Bloque 12 (Cola de correos).
+Revisar el Bloque 12 (Cola de correos) en `feature/frontend-mail-queue` y contrastar el recorrido de navegador y el contrato documentado.
