@@ -51,14 +51,15 @@ Esta fase renueva la presentación visual, la navegación y la redacción de la 
 - **Verificación real en Chrome contra API .NET en Docker (`127.0.0.1:5137` vía proxy Vite):**
   - Login con nota de recarga visible; acceso con rol `Administrador` y con cuenta temporal `Estandar` creada y activada por HTTP/`.eml` (desactivada al finalizar).
   - Navegación diferenciada por rol, indicador `aria-current="page"`, cierre de sesión limpio y ausencia de «Sesión en memoria», rutas `/api/`, códigos `RF`/`RD` o números de bloque en Inicio y Mis permisos.
-  - Menú móvil en `375×812`: apertura, foco inicial en el botón de cierre, cierre con `Escape` y retorno del foco al botón de menú; sin desbordamiento horizontal (`scrollWidth <= innerWidth`) en Inicio, Mis permisos, `/reservas`, `/reportes` y `/admin/auditoria`.
+  - Menú móvil en `375×812`: estado cerrado con `inert` y `aria-hidden="true"` en el panel fuera de pantalla; al abrir aplica `role="dialog"`, `aria-modal="true"`, bloqueo de scroll de fondo (`overflow: hidden`) e `inert`/`aria-hidden` sobre cabecera, enlace de salto y contenido principal; foco inicial en «Cerrar»; trampa circular `Tab`/`Shift+Tab` dentro del panel; cierre con `Escape`, botón «Cerrar» y clic en fondo devolviendo el foco al botón `Menú`; al navegar desde un enlace del menú cierra el panel y traslada el foco a `#contenido-principal`; al ampliar a escritorio (`1280×800`) cierra automáticamente el diálogo y restaura el estado de escritorio. Sin desbordamiento horizontal (`scrollWidth <= innerWidth`) en Inicio, Mis permisos, `/reservas`, `/reportes` y `/admin/auditoria`.
   - Flujo completo de Mis permisos con cuenta `Estandar`: estado vacío, doble envío síncrono (1 sola petición `POST /api/solicitudes-permisos` con `{ permiso: "CrearReserva" }`), listado mostrando «Crear reservas» y estado `Pendiente`, y rechazo `409` real ante solicitud duplicada.
   - Contraste medido en navegador (WCAG AA >= 4.5): título `16.49:1`, subtítulo `7.00:1`, insignia de rol `6.16:1` y enlace activo `6.16:1`. `0` errores de consola y `0` excepciones.
+  - Evidencia visual antes/después guardada en [docs/evidencia/ux-01/](evidencia/ux-01/README.md).
 - **Verificación simulada (claramente separada):**
   - En Chrome mediante intercepción controlada (`CDP Fetch`): estado de carga (`estado-carga-mis-permisos`) con respuesta demorada y estado de error `503` sanitizado (`alerta-error-lista-mis-permisos`) en `/permisos`.
   - En pruebas unitarias de Node (`src/features/permisos/permisosService.test.ts`): validación de `formatearNombrePermisoVisible` conservando `PERMISO_CREAR_RESERVA = 'CrearReserva'`.
 
 ## Próximo paso concreto
 
-1. Revisar visualmente las capturas antes/después y validar **UX-01** en `feature/frontend-ux-foundation` (escritorio, móvil y flujo de Inicio / Mis permisos).
-2. Tras la aprobación visual de **UX-01**, publicar PR e integrar `feature/frontend-ux-foundation` en `main` antes de iniciar **UX-02** (`feature/frontend-ux-auth-profile`).
+1. Revisar las correcciones de foco/accesibilidad del menú móvil y las capturas en [docs/evidencia/ux-01/](evidencia/ux-01/README.md) para validar el cierre de **UX-01** en `feature/frontend-ux-foundation`.
+2. Tras la aprobación final de **UX-01**, publicar PR e integrar `feature/frontend-ux-foundation` en `main` antes de iniciar **UX-02** (`feature/frontend-ux-auth-profile`).
