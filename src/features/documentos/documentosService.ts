@@ -175,7 +175,7 @@ export async function eliminarDocumento(
 
   return {
     documentoId: idNormalizado,
-    mensaje: 'El documento fue eliminado lógicamente.',
+    mensaje: 'El documento fue eliminado y ya no está disponible.',
   }
 }
 

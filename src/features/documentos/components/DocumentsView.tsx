@@ -130,9 +130,7 @@ export function DocumentsView() {
           )
         })
         if (opciones.manual) {
-          setMensajeLista(
-            'Listado de documentos actualizado desde el servidor.'
-          )
+          setMensajeLista('Listado actualizado.')
         }
         return
       }
@@ -239,6 +237,7 @@ export function DocumentsView() {
       setErrorCampoArchivo(
         validacion.errorArchivo ?? 'Selecciona un archivo válido para subir.'
       )
+      inputArchivoRef.current?.focus()
       return
     }
 
@@ -461,26 +460,24 @@ export function DocumentsView() {
   }
 
   return (
-    <section className="page-card" aria-labelledby="documentos-titulo">
-      <header className="page-header">
-        <p className="page-eyebrow">Documentos · Manejador de archivos</p>
-        <h1 id="documentos-titulo">Gestión de documentos</h1>
-        <p className="page-description">
-          Sube documentos asociados a tu cuenta, consulta los metadatos
-          registrados por el servidor, descarga su contenido íntegro y elimina
-          lógicamente archivos cuando corresponda (RF-DOC-01 a RF-DOC-04).
+    <div className="page-stack" aria-labelledby="documentos-titulo">
+      <header className="page-intro">
+        <h1 id="documentos-titulo">Documentos</h1>
+        <p className="page-subtitle">
+          Sube archivos a tu cuenta y descarga o elimina los documentos
+          disponibles.
         </p>
       </header>
 
       <section
-        className="document-upload-section"
+        className="surface-panel document-upload-section"
         aria-labelledby="subir-documento-titulo"
       >
         <h2 id="subir-documento-titulo" className="auth-section-title">
-          Subir nuevo documento
+          Subir documento
         </h2>
         <p className="auth-section-desc">
-          Selecciona un archivo no vacío con un nombre de hasta{' '}
+          Elige un archivo con contenido y un nombre de hasta{' '}
           {LONGITUD_MAXIMA_NOMBRE_DOCUMENTO} caracteres.
         </p>
 
@@ -490,12 +487,9 @@ export function DocumentsView() {
             role="status"
             data-testid="alerta-exito-subir-documento"
           >
-            <strong>Documento subido correctamente:</strong>{' '}
-            <code>{ultimoDocumentoSubido.nombreOriginal}</code> (
-            {ultimoDocumentoSubido.tipo},{' '}
-            {formatearTamanoBytes(ultimoDocumentoSubido.tamanoBytes)} ·{' '}
-            {ultimoDocumentoSubido.tamanoBytes} bytes, ID{' '}
-            <code>{ultimoDocumentoSubido.id}</code>).
+            <strong>Documento subido:</strong>{' '}
+            {ultimoDocumentoSubido.nombreOriginal} (
+            {formatearTamanoBytes(ultimoDocumentoSubido.tamanoBytes)}).
           </div>
         )}
 
@@ -519,7 +513,7 @@ export function DocumentsView() {
           data-testid="form-subir-documento"
         >
           <div className="form-field">
-            <label htmlFor="input-archivo-documento">Archivo a subir</label>
+            <label htmlFor="input-archivo-documento">Archivo</label>
             <input
               ref={inputArchivoRef}
               id="input-archivo-documento"
@@ -536,7 +530,8 @@ export function DocumentsView() {
               data-testid="input-archivo-documento"
             />
             <p id="hint-archivo-documento" className="field-hint">
-              El tamaño máximo lo determina el servidor.
+              El tamaño máximo permitido lo define el servidor al recibir el
+              archivo.
             </p>
             {errorCampoArchivo && (
               <span
@@ -556,24 +551,24 @@ export function DocumentsView() {
               data-testid="resumen-archivo-seleccionado"
             >
               <div className="created-reservation-row">
-                <dt>Nombre seleccionado</dt>
-                <dd data-testid="nombre-archivo-seleccionado">
-                  {archivoSeleccionado.name}
+                <dt>Archivo seleccionado</dt>
+                <dd
+                  className="document-filename-text"
+                  data-testid="nombre-archivo-seleccionado"
+                >
+                  <strong>{archivoSeleccionado.name}</strong>
                 </dd>
               </div>
               <div className="created-reservation-row">
-                <dt>Tipo declarado</dt>
-                <dd data-testid="tipo-archivo-seleccionado">
-                  <code>
-                    {archivoSeleccionado.type || 'application/octet-stream'}
-                  </code>
-                </dd>
-              </div>
-              <div className="created-reservation-row">
-                <dt>Tamaño local</dt>
+                <dt>Tamaño</dt>
                 <dd data-testid="tamano-archivo-seleccionado">
-                  {formatearTamanoBytes(archivoSeleccionado.size)} (
-                  {archivoSeleccionado.size} bytes)
+                  {formatearTamanoBytes(archivoSeleccionado.size)}
+                </dd>
+              </div>
+              <div className="created-reservation-row">
+                <dt>Tipo detectado</dt>
+                <dd data-testid="tipo-archivo-seleccionado">
+                  {archivoSeleccionado.type || 'Archivo binario'}
                 </dd>
               </div>
             </dl>
@@ -603,50 +598,9 @@ export function DocumentsView() {
         </form>
       </section>
 
-      <hr className="auth-divider" />
-
-      {ultimaDescarga && (
-        <div
-          className="alert alert-success"
-          role="status"
-          data-testid="alerta-exito-descargar-documento"
-        >
-          <strong>Descarga iniciada:</strong>{' '}
-          <code>{ultimaDescarga.nombreDescarga}</code> (
-          {formatearTamanoBytes(ultimaDescarga.tamanoBytes)} ·{' '}
-          {ultimaDescarga.tamanoBytes} bytes).
-        </div>
-      )}
-
-      {ultimaEliminacion && (
-        <div
-          className="alert alert-success"
-          role="status"
-          data-testid="alerta-exito-eliminar-documento"
-        >
-          <strong>
-            Documento <code>{ultimaEliminacion.nombreOriginal}</code> eliminado:
-          </strong>{' '}
-          {ultimaEliminacion.mensaje}
-        </div>
-      )}
-
-      {errorOperacionFila && (
-        <div
-          className="alert alert-error"
-          role="alert"
-          data-testid="alerta-error-operacion-documento"
-          data-error-category={errorOperacionFila.categoria}
-          data-error-status={errorOperacionFila.codigoHttp ?? ''}
-        >
-          <strong>{errorOperacionFila.titulo}:</strong>{' '}
-          {errorOperacionFila.mensaje}
-        </div>
-      )}
-
       {documentoPorEliminar && (
         <section
-          className="confirmation-panel"
+          className="surface-panel workspace-confirm-panel"
           aria-labelledby="confirmar-eliminacion-documento-titulo"
           data-testid="panel-confirmacion-eliminar-documento"
         >
@@ -654,17 +608,15 @@ export function DocumentsView() {
             id="confirmar-eliminacion-documento-titulo"
             className="auth-section-title"
           >
-            Confirmar eliminación lógica de documento
+            Confirmar eliminación
           </h2>
           <p className="auth-section-desc">
-            Vas a eliminar lógicamente el documento{' '}
-            <strong>{documentoPorEliminar.nombreOriginal}</strong> (ID{' '}
-            <code>{documentoPorEliminar.id}</code>, tipo{' '}
-            <code>{documentoPorEliminar.tipo}</code>, tamaño{' '}
-            {formatearTamanoBytes(documentoPorEliminar.tamanoBytes)} ·{' '}
-            {documentoPorEliminar.tamanoBytes} bytes, propietario{' '}
-            <code>{documentoPorEliminar.usuarioId}</code>). Al confirmar, el
-            documento dejará de aparecer en el listado y ya no podrá
+            Vas a eliminar{' '}
+            <strong className="document-filename-text">
+              {documentoPorEliminar.nombreOriginal}
+            </strong>{' '}
+            ({formatearTamanoBytes(documentoPorEliminar.tamanoBytes)}). Al
+            confirmar, dejará de aparecer en el listado y ya no podrá
             descargarse.
           </p>
 
@@ -702,15 +654,17 @@ export function DocumentsView() {
         </section>
       )}
 
-      <section aria-labelledby="documentos-listado-titulo">
+      <section
+        className="surface-panel"
+        aria-labelledby="documentos-listado-titulo"
+      >
         <div className="section-toolbar">
           <div>
             <h2 id="documentos-listado-titulo" className="auth-section-title">
               Documentos disponibles
             </h2>
             <p className="auth-section-desc">
-              Datos consultados desde <code>GET /api/documentos</code>. La fecha
-              de subida UTC se presenta en <code>America/Santo_Domingo</code>.
+              Fechas mostradas en hora de Santo Domingo.
             </p>
           </div>
 
@@ -730,10 +684,45 @@ export function DocumentsView() {
             data-testid="btn-actualizar-documentos"
           >
             {actualizandoManual || cargandoLista
-              ? 'Actualizando listado...'
-              : 'Actualizar listado'}
+              ? 'Actualizando...'
+              : 'Actualizar'}
           </button>
         </div>
+
+        {ultimaDescarga && (
+          <div
+            className="alert alert-success"
+            role="status"
+            data-testid="alerta-exito-descargar-documento"
+          >
+            <strong>Descarga iniciada:</strong> {ultimaDescarga.nombreDescarga}{' '}
+            ({formatearTamanoBytes(ultimaDescarga.tamanoBytes)}).
+          </div>
+        )}
+
+        {ultimaEliminacion && (
+          <div
+            className="alert alert-success"
+            role="status"
+            data-testid="alerta-exito-eliminar-documento"
+          >
+            <strong>Documento eliminado:</strong>{' '}
+            {ultimaEliminacion.nombreOriginal}. {ultimaEliminacion.mensaje}
+          </div>
+        )}
+
+        {errorOperacionFila && (
+          <div
+            className="alert alert-error"
+            role="alert"
+            data-testid="alerta-error-operacion-documento"
+            data-error-category={errorOperacionFila.categoria}
+            data-error-status={errorOperacionFila.codigoHttp ?? ''}
+          >
+            <strong>{errorOperacionFila.titulo}:</strong>{' '}
+            {errorOperacionFila.mensaje}
+          </div>
+        )}
 
         {mensajeLista && (
           <div
@@ -741,7 +730,7 @@ export function DocumentsView() {
             role="status"
             data-testid="alerta-lista-documentos"
           >
-            <strong>Listado sincronizado:</strong> {mensajeLista}
+            {mensajeLista}
           </div>
         )}
 
@@ -763,35 +752,31 @@ export function DocumentsView() {
             aria-live="polite"
             data-testid="estado-carga-documentos"
           >
-            Cargando listado de documentos...
+            Cargando documentos...
           </div>
-        ) : documentos.length === 0 ? (
+        ) : errorLista && documentos.length === 0 ? null : documentos.length ===
+          0 ? (
           <div
             className="empty-state-box"
             role="status"
             data-testid="estado-vacio-documentos"
           >
             <p className="empty-state-text">
-              No hay documentos activos disponibles para mostrar en este
-              momento.
+              Todavía no hay documentos disponibles.
             </p>
           </div>
         ) : (
           <div className="table-responsive" aria-busy={actualizandoManual}>
             <table
-              className="data-table"
-              aria-label="Documentos visibles del sistema"
+              className="data-table workspace-table"
+              aria-label="Documentos disponibles"
               data-testid="tabla-documentos"
             >
               <thead>
                 <tr>
-                  <th scope="col">Nombre original</th>
-                  <th scope="col">Tipo</th>
+                  <th scope="col">Nombre</th>
                   <th scope="col">Tamaño</th>
-                  <th scope="col">Subido en (Santo Domingo)</th>
-                  <th scope="col">Estado</th>
-                  <th scope="col">Propietario (usuarioId)</th>
-                  <th scope="col">ID de documento</th>
+                  <th scope="col">Fecha de subida</th>
                   <th scope="col">Acciones</th>
                 </tr>
               </thead>
@@ -812,60 +797,45 @@ export function DocumentsView() {
                       data-testid={`fila-documento-${item.id}`}
                       data-propietario-id={item.usuarioId}
                     >
-                      <td data-label="Nombre original">
-                        <strong
-                          data-testid={`nombre-documento-${item.id}`}
-                          className="document-filename-text"
+                      <td data-label="Nombre">
+                        <div className="document-name-cell">
+                          <strong
+                            data-testid={`nombre-documento-${item.id}`}
+                            className="document-filename-text"
+                          >
+                            {item.nombreOriginal}
+                          </strong>
+                          {esPropio && (
+                            <span
+                              className="own-request-badge"
+                              data-testid={`etiqueta-propio-documento-${item.id}`}
+                            >
+                              Tuyo
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          className="cell-subtext"
+                          data-testid={`tipo-documento-${item.id}`}
                         >
-                          {item.nombreOriginal}
-                        </strong>
-                      </td>
-                      <td data-label="Tipo">
-                        <code data-testid={`tipo-documento-${item.id}`}>
                           {item.tipo}
-                        </code>
+                        </span>
                       </td>
                       <td data-label="Tamaño">
-                        <span data-testid={`tamano-documento-${item.id}`}>
+                        <span
+                          className="workspace-nowrap"
+                          data-testid={`tamano-documento-${item.id}`}
+                        >
                           {formatearTamanoBytes(item.tamanoBytes)}
                         </span>
-                        <span className="cell-subtext">
-                          <code>{item.tamanoBytes} bytes</code>
-                        </span>
                       </td>
-                      <td data-label="Subido en (Santo Domingo)">
+                      <td data-label="Fecha de subida">
                         <time
                           dateTime={item.fechaSubidaUtc}
                           data-testid={`fecha-documento-${item.id}`}
                         >
                           {formatearInstanteSantoDomingo(item.fechaSubidaUtc)}
                         </time>
-                      </td>
-                      <td data-label="Estado">
-                        <span
-                          className={
-                            item.eliminado
-                              ? 'status-badge status-badge-error'
-                              : 'status-badge status-badge-success'
-                          }
-                          data-testid={`estado-documento-${item.id}`}
-                        >
-                          {item.eliminado ? 'Eliminado' : 'Activo'}
-                        </span>
-                      </td>
-                      <td data-label="Propietario (usuarioId)">
-                        <code>{item.usuarioId}</code>
-                        {esPropio && (
-                          <span
-                            className="own-request-badge"
-                            data-testid={`etiqueta-propio-documento-${item.id}`}
-                          >
-                            Tu documento
-                          </span>
-                        )}
-                      </td>
-                      <td data-label="ID de documento">
-                        <code>{item.id}</code>
                       </td>
                       <td data-label="Acciones">
                         {puedeGestionar ? (
@@ -883,6 +853,7 @@ export function DocumentsView() {
                                 onClick={() => {
                                   void handleDescargarDocumento(item)
                                 }}
+                                aria-label={`Descargar ${item.nombreOriginal}`}
                                 data-testid={`btn-descargar-documento-${item.id}`}
                               >
                                 {descargandoEste
@@ -900,6 +871,7 @@ export function DocumentsView() {
                                 aria-pressed={seleccionadoParaEliminar}
                                 onClick={() => handleIniciarEliminacion(item)}
                                 id={`eliminar-documento-${item.id}`}
+                                aria-label={`Eliminar ${item.nombreOriginal}`}
                                 data-testid={`btn-eliminar-documento-${item.id}`}
                               >
                                 {eliminandoEste ? 'Eliminando...' : 'Eliminar'}
@@ -911,7 +883,7 @@ export function DocumentsView() {
                             className="terminal-state-note"
                             data-testid={`sin-acciones-documento-${item.id}`}
                           >
-                            Solo propietario o Administrador
+                            Solo propietario o administrador
                           </span>
                         )}
                       </td>
@@ -923,6 +895,6 @@ export function DocumentsView() {
           </div>
         )}
       </section>
-    </section>
+    </div>
   )
 }
