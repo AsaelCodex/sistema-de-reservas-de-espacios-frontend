@@ -885,6 +885,29 @@
   color: var(--text-h);
 }
 
+/* Manejador de documentos (Bloque 09) */
+.document-upload-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.document-upload-form {
+  max-width: 580px;
+}
+
+.document-selected-summary {
+  margin-top: 2px;
+}
+
+.document-upload-actions {
+  margin-top: 4px;
+}
+
+.document-filename-text {
+  word-break: break-word;
+}
+
 @media (max-width: 640px) {
   .table-responsive {
     border: none;

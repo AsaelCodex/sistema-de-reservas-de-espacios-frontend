@@ -4,6 +4,7 @@ export type ApiErrorKind =
   | 'forbidden'
   | 'not_found'
   | 'conflict'
+  | 'payload_too_large'
   | 'service_unavailable'
   | 'validation'
   | 'http'
@@ -79,6 +80,8 @@ const GENERIC_PROBLEM_TITLES = new Set([
   'forbidden',
   'not found',
   'conflict',
+  'payload too large',
+  'request entity too large',
   'an error occurred while processing your request.',
 ])
 
@@ -184,6 +187,17 @@ export function createHttpApiError(
       kind: 'conflict',
       status,
       message: message ?? 'La operación entró en conflicto con el estado actual del recurso.',
+      fieldErrors,
+    })
+  }
+
+  if (status === 413) {
+    return new ApiError({
+      kind: 'payload_too_large',
+      status,
+      message:
+        message ??
+        'El archivo excede el tamaño máximo permitido por el servidor.',
       fieldErrors,
     })
   }

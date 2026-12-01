@@ -21,6 +21,7 @@ import { RegisterView } from './features/auth/components/RegisterView.tsx'
 import { ResetPasswordView } from './features/auth/components/ResetPasswordView.tsx'
 import { AdminPermissionsView } from './features/permisos/components/AdminPermissionsView.tsx'
 import { MyPermissionsView } from './features/permisos/components/MyPermissionsView.tsx'
+import { DocumentsView } from './features/documentos/components/DocumentsView.tsx'
 import { AdminReservationsView } from './features/reservas/components/AdminReservationsView.tsx'
 import { MyReservationsView } from './features/reservas/components/MyReservationsView.tsx'
 import { NewReservationView } from './features/reservas/components/NewReservationView.tsx'
@@ -74,6 +75,8 @@ function App() {
       contenido = <NewReservationView />
     } else if (rutaEfectiva === '/admin/reservas') {
       contenido = <AdminReservationsView />
+    } else if (rutaEfectiva === '/documentos') {
+      contenido = <DocumentsView />
     } else if (definicion) {
       contenido = <PendingRouteView definicion={definicion} />
     }

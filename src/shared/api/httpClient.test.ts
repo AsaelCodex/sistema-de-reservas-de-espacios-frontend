@@ -5,6 +5,7 @@ import { ApiError } from './apiError.ts'
 import {
   getSessionToken,
   httpRequest,
+  httpRequestBinary,
   onSessionInvalidated,
   setSessionToken,
 } from './httpClient.ts'
@@ -382,5 +383,253 @@ describe('Cliente HTTP sobre fetch', () => {
     } finally {
       unsubscribe()
     }
+  })
+
+  it('envía FormData intacto sin serializarlo como JSON ni fijar manualmente Content-Type y maneja 413 Payload Too Large', async () => {
+    setSessionToken('token-subida-doc')
+    let capturedBody: BodyInit | null | undefined = undefined
+    let capturedHeaders: Record<string, string> = {}
+
+    const formData = new FormData()
+    const archivo = new File(['contenido de prueba'], 'acta-comite.txt', {
+      type: 'text/plain',
+    })
+    formData.append('archivo', archivo)
+
+    const result = await httpRequest<{ id: string; nombreOriginal: string }>(
+      '/api/documentos',
+      {
+        method: 'POST',
+        auth: true,
+        body: formData,
+        // Incluso si alguien pasara Content-Type accidentalmente en customHeaders,
+        // el cliente lo retira para que el navegador genere el boundary multipart.
+        headers: { 'Content-Type': 'multipart/form-data' },
+        fetchImpl: async (_input, init) => {
+          capturedBody = init?.body
+          capturedHeaders = (init?.headers ?? {}) as Record<string, string>
+          return new Response(
+            JSON.stringify({
+              id: '6f1c2e3a-1111-4222-8333-444455556666',
+              nombreOriginal: 'acta-comite.txt',
+            }),
+            {
+              status: 201,
+              headers: { 'content-type': 'application/json' },
+            }
+          )
+        },
+      }
+    )
+
+    assert.equal(result.id, '6f1c2e3a-1111-4222-8333-444455556666')
+    assert.equal(result.nombreOriginal, 'acta-comite.txt')
+    assert.equal(capturedBody, formData)
+    assert.equal(capturedHeaders['Content-Type'], undefined)
+    assert.equal(capturedHeaders['content-type'], undefined)
+    assert.equal(capturedHeaders.Authorization, 'Bearer token-subida-doc')
+
+    // Regresión: una llamada JSON posterior sigue fijando Content-Type: application/json
+    let jsonHeaders: Record<string, string> = {}
+    let jsonBody: BodyInit | null | undefined = undefined
+    await httpRequest('/api/reservas', {
+      method: 'POST',
+      auth: true,
+      body: { espacio: 'LAB A1' },
+      fetchImpl: async (_input, init) => {
+        jsonHeaders = (init?.headers ?? {}) as Record<string, string>
+        jsonBody = init?.body
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        })
+      },
+    })
+    assert.equal(jsonHeaders['Content-Type'], 'application/json')
+    assert.equal(jsonBody, JSON.stringify({ espacio: 'LAB A1' }))
+
+    // Respuesta 413 Payload Too Large controlada
+    await assert.rejects(
+      () =>
+        httpRequest('/api/documentos', {
+          method: 'POST',
+          auth: true,
+          body: formData,
+          fetchImpl: async () =>
+            new Response(
+              JSON.stringify({
+                mensaje:
+                  'El archivo supera el tamaño máximo permitido de 10485760 bytes.',
+              }),
+              {
+                status: 413,
+                headers: { 'content-type': 'application/json' },
+              }
+            ),
+        }),
+      (err: unknown) => {
+        assert(err instanceof ApiError)
+        assert.equal(err.kind, 'payload_too_large')
+        assert.equal(err.status, 413)
+        assert.equal(
+          err.message,
+          'El archivo supera el tamaño máximo permitido de 10485760 bytes.'
+        )
+        return true
+      }
+    )
+  })
+
+  it('httpRequestBinary devuelve el Blob íntegro en respuestas 200 y procesa errores JSON/texto antes de leer como Blob', async () => {
+    setSessionToken('token-descarga-1')
+
+    const bytesOriginales = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, 0x0a, 0x00, 0xff])
+    const respuestaBinaria = await httpRequestBinary(
+      '/api/documentos/6f1c2e3a-1111-4222-8333-444455556666/contenido',
+      {
+        method: 'GET',
+        auth: true,
+        fetchImpl: async (_input, init) => {
+          const headers = (init?.headers ?? {}) as Record<string, string>
+          assert.equal(headers.Authorization, 'Bearer token-descarga-1')
+          return new Response(bytesOriginales, {
+            status: 200,
+            headers: {
+              'content-type': 'application/pdf',
+              'content-disposition': 'attachment; filename="acta.pdf"',
+            },
+          })
+        },
+      }
+    )
+
+    assert.equal(respuestaBinaria.status, 200)
+    assert.equal(respuestaBinaria.contentType, 'application/pdf')
+    assert.equal(
+      respuestaBinaria.contentDisposition,
+      'attachment; filename="acta.pdf"'
+    )
+    const bytesRecibidos = new Uint8Array(await respuestaBinaria.blob.arrayBuffer())
+    assert.deepEqual(Array.from(bytesRecibidos), Array.from(bytesOriginales))
+
+    // Error 403 JSON no se convierte en Blob ni cierra sesión
+    await assert.rejects(
+      () =>
+        httpRequestBinary(
+          '/api/documentos/6f1c2e3a-1111-4222-8333-444455556666/contenido',
+          {
+            method: 'GET',
+            auth: true,
+            fetchImpl: async () =>
+              new Response(
+                JSON.stringify({
+                  mensaje:
+                    'Solo el propietario o un Administrador pueden descargar el documento.',
+                }),
+                {
+                  status: 403,
+                  headers: { 'content-type': 'application/json' },
+                }
+              ),
+          }
+        ),
+      (err: unknown) => {
+        assert(err instanceof ApiError)
+        assert.equal(err.kind, 'forbidden')
+        assert.equal(err.status, 403)
+        assert.equal(
+          err.message,
+          'Solo el propietario o un Administrador pueden descargar el documento.'
+        )
+        return true
+      }
+    )
+    assert.equal(getSessionToken(), 'token-descarga-1')
+
+    // Error 404 texto plano y 500 con sanitización
+    await assert.rejects(
+      () =>
+        httpRequestBinary(
+          '/api/documentos/6f1c2e3a-1111-4222-8333-444455556666/contenido',
+          {
+            method: 'GET',
+            auth: true,
+            fetchImpl: async () =>
+              new Response('El contenido del documento no está disponible.', {
+                status: 404,
+                headers: { 'content-type': 'text/plain' },
+              }),
+          }
+        ),
+      (err: unknown) => {
+        assert(err instanceof ApiError)
+        assert.equal(err.kind, 'not_found')
+        assert.equal(err.status, 404)
+        assert.equal(
+          err.message,
+          'El contenido del documento no está disponible.'
+        )
+        return true
+      }
+    )
+
+    await assert.rejects(
+      () =>
+        httpRequestBinary(
+          '/api/documentos/6f1c2e3a-1111-4222-8333-444455556666/contenido',
+          {
+            method: 'GET',
+            auth: true,
+            fetchImpl: async () =>
+              new Response(
+                JSON.stringify({
+                  mensaje: 'System.IO.IOException: /app/documentos/secreto',
+                }),
+                {
+                  status: 500,
+                  headers: { 'content-type': 'application/json' },
+                }
+              ),
+          }
+        ),
+      (err: unknown) => {
+        assert(err instanceof ApiError)
+        assert.equal(err.kind, 'http')
+        assert.equal(err.status, 500)
+        assert.equal(
+          err.message,
+          'Ocurrió un error al procesar la solicitud en el servidor.'
+        )
+        return true
+      }
+    )
+
+    // 401 tardío cuando la sesión ya cambió a otro token no invalida la sesión nueva
+    await assert.rejects(
+      () =>
+        httpRequestBinary(
+          '/api/documentos/6f1c2e3a-1111-4222-8333-444455556666/contenido',
+          {
+            method: 'GET',
+            auth: true,
+            fetchImpl: async () => {
+              setSessionToken('token-descarga-2')
+              return new Response(
+                JSON.stringify({ mensaje: 'Se requiere una sesión válida.' }),
+                {
+                  status: 401,
+                  headers: { 'content-type': 'application/json' },
+                }
+              )
+            },
+          }
+        ),
+      (err: unknown) => {
+        assert(err instanceof ApiError)
+        assert.equal(err.kind, 'unauthorized')
+        return true
+      }
+    )
+    assert.equal(getSessionToken(), 'token-descarga-2')
   })
 })
