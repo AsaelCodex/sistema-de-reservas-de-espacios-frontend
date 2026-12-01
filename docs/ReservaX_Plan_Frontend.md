@@ -28,7 +28,7 @@ Cada bloque corresponde a una rama y un PR acotado. Iniciar desde `main` actuali
 | 10 | `feature/frontend-notifications` | Bandeja y preferencia de correo | 04, 05 y 07 para eventos reales | Validado |
 | 11 | `feature/frontend-users-admin` | Usuarios, roles, estado y acción de recuperación | 01 | Validado |
 | 12 | `feature/frontend-mail-queue` | Consulta administrativa de correos | 01 y datos de 02/03/10 | Validado e integrado en `main` |
-| 13 | `feature/frontend-reports` | Reportes Core y negocio con fechas | 05 y 07 para datos verificables | Implementado, pendiente de revisión |
+| 13 | `feature/frontend-reports` | Reportes Core y negocio con fechas | 05 y 07 para datos verificables | Validado |
 
 Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completos y revisables; no exige construir primero todo el diseño visual ni generar carpetas vacías para todos los módulos.
 
@@ -373,7 +373,7 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 **Aceptación:** datos de prueba conocidos producen grupos y totales esperados; cambiar fechas modifica resultados; sin datos se presenta estado vacío; una petición anterior lenta no sobreescribe el rango más reciente.
 
-**Estado**. Implementado, pendiente de revisión.
+**Estado**. Validado.
 
 - **Contrato contrastado**. Backend local `5118e18`. Se revisaron el controlador, las proyecciones Core, `RangoFechasReporte`, los dos servicios y las consultas agregadas de ambos repositorios. Las pruebas vigentes de controlador, HTTP, servicios y persistencia documentan el alcance por rol, los límites inclusivos, los extremos de calendario y el redondeo con precisión de ticks. Véase el [contrato HTTP](contrato-api-frontend.md#reportes).
 - **API real**. El recorrido creó solicitudes y reservas de dos cuentas temporales exclusivamente por HTTP y comparó los totales de Administrador con la línea base. Comprobó una solicitud propia por cuenta y dos adicionales en el total global, una reserva propia de 1,25 h y un grupo global de dos reservas con 1,26 h y 0,63 h de media. Comprobó ambos extremos del rango de reservas, un rango de un día UTC, los estados incluidos y excluidos, un vacío y los códigos `400` y `401`. Conservó siete dígitos en los horarios y verificó los casos de 18 segundos y 17,9999999 segundos alrededor del punto medio de redondeo. Las cuentas temporales quedaron desactivadas mediante la API.
@@ -408,4 +408,4 @@ Los bloques 08 y 09 pueden intercambiarse. El orden prioriza recorridos completo
 
 ## Próximo paso concreto
 
-Revisar el Bloque 13 (Reportes) en `feature/frontend-reports` con la evidencia de contrato, pruebas y recorrido de navegador. El cierre del frontend requiere revisar el plan y los pendientes del proyecto.
+Publicar el PR del Bloque 13 (Reportes) desde `feature/frontend-reports`. Tras su merge y la actualización de `main`, realizar la revisión de cierre del frontend. Revisar el estado de los 13 bloques, contrastar los requisitos pendientes con la documentación vigente y verificar el recorrido integrado.
