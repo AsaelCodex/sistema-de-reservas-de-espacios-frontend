@@ -68,6 +68,7 @@ describe('Resolución de rutas públicas, autenticadas y administrativas (Bloque
       '/admin/reservas',
       '/admin/usuarios',
       '/admin/correos',
+      '/admin/auditoria',
     ])
   })
 
@@ -123,6 +124,7 @@ describe('Resolución de rutas públicas, autenticadas y administrativas (Bloque
       '/admin/reservas',
       '/admin/usuarios',
       '/admin/correos',
+      '/admin/auditoria',
     ] as const) {
       const resEstandar = resolverRutaAcceso(
         rutaAdmin,
