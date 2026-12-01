@@ -21,7 +21,7 @@ Esta fase renueva la presentación visual, la navegación y la redacción de la 
 | **UX-01** | `feature/frontend-ux-foundation` | Base visual y tokens CSS, layout con navegación lateral (escritorio) y menú accesible (móvil), nota de sesión en `/login`, renovación de Inicio (`/`) y Mis permisos (`/permisos`) | Bloque 14 integrado en `main` | Validado |
 | **UX-02** | `feature/frontend-ux-auth-profile` | Simplificación visual y de textos en acceso público (`/login`, `/registro`, `/activar`, `/recuperar-contrasena`, `/restablecer-contrasena`) y `/perfil` (incluyendo preferencia de correo) | UX-01 revisado e integrado | Validado |
 | **UX-03** | `feature/frontend-ux-workspace` | Renovación visual y de textos en `/reservas`, `/reservas/nueva`, evaluación climática, `/documentos`, `/notificaciones` y `/reportes` | UX-01 revisado e integrado | Validado |
-| **UX-04** | `feature/frontend-ux-admin` | Renovación visual y de textos en `/admin/permisos`, `/admin/reservas`, `/admin/usuarios`, `/admin/correos` y `/admin/auditoria`, revisión transversal y cierre de fase UX | UX-02 y UX-03 integrados | Pendiente |
+| **UX-04** | `feature/frontend-ux-admin` | Renovación visual y de textos en `/admin/permisos`, `/admin/reservas`, `/admin/usuarios`, `/admin/correos` y `/admin/auditoria`, revisión transversal y cierre de fase UX | UX-02 y UX-03 integrados | Implementado, pendiente de revisión visual |
 
 ## UX-01. Base visual, navegación, Inicio y Mis permisos
 
@@ -135,7 +135,60 @@ Esta fase renueva la presentación visual, la navegación y la redacción de la 
 - **Casos no verificados en vivo:**
   - Sesión real con rol `Estandar` sin permiso `CrearReserva` (cubierta por simulación `403` controlada y pruebas unitarias).
 
+## UX-04. Administración y revisión transversal
+
+**Estado:** Implementado, pendiente de revisión visual.
+
+### Alcance implementado
+
+- **Estilos acotados (`src/App.css`, `src/features/auditoria/auditoria.css`):** reutilización de tokens, superficies (`.page-stack`, `.page-intro`, `.surface-panel`), tablas responsivas, insignias de estado y alertas aprobadas en UX-01..03, añadiendo únicamente reglas acotadas para metadatos de confirmación administrativa (`.admin-confirm-meta`), tarjetas de usuarios (`.usuario-card-*`), leyenda de correos (`.correos-leyenda`) y migración de `auditoria.css` a los tokens vigentes, sin añadir dependencias ni cambiar el tema.
+- **Gestión de permisos (`/admin/permisos`, `AdminPermissionsView.tsx`):**
+  - Encabezado y tabla limpios priorizando permiso comprensible («Crear reservas» únicamente en presentación), solicitante (nombre y correo reales resueltos desde `listarUsuarios` con respaldo de ID y conservación de IDs de solicitud y solicitante), fecha en Santo Domingo, estado y acciones con nombres accesibles por fila.
+  - Confirmación de aprobación y rechazo con foco inicial seguro («Cancelar» al aprobar, campo de motivo al rechazar), cierre con `Escape` y retorno de foco al botón disparador, motivo obligatorio de rechazo, prohibición de resolver solicitudes propias, actualización ante conflictos y bloqueo síncrono de doble envío.
+  - Separación estricta de carga, error y vacío; sin inventar campos de resolución ausentes en el listado.
+- **Gestión de reservas (`/admin/reservas`, `AdminReservationsView.tsx`):**
+  - Priorización de espacio, fecha, horario (sin desplazamientos ni pérdida de precisión), solicitante (nombre/correo reales con respaldo e IDs conservados), estado, fecha de creación y acciones con nombres accesibles por fila.
+  - Conservación de todas las transiciones (`confirmar`, `rechazar`, `cancelar`, `finalizar`) y sus confirmaciones con foco inicial seguro, `Escape` y retorno de foco, sin añadir motivos ni catálogo/disponibilidad de espacios.
+  - Conservación íntegra de la evaluación climática bajo demanda (`WeatherEvaluationPanel`) y separación estricta entre carga, error y vacío.
+- **Usuarios (`/admin/usuarios`, `AdminUsersView.tsx`):**
+  - Tarjetas limpias mostrando nombre, correo, rol, estado e identificador, distinguiendo cambio de rol, activación/desactivación y solicitud de restablecimiento de contraseña.
+  - Diálogo de confirmación con foco inicial en «Cancelar» que identifica la cuenta (nombre, correo e ID) y explica las consecuencias reales de cada operación, incluyendo la pérdida inmediata de acceso administrativo al cambiar el rol propio a Estándar y el carácter en cola del correo de restablecimiento (sin afirmar recepción en buzón).
+  - Conservación del bloqueo de autodesactivación y de la actualización de identidad al cambiar el rol propio; sin edición de nombre/correo ni exposición/solicitud de contraseñas.
+- **Cola de correos (`/admin/correos`, `AdminMailQueueView.tsx`):**
+  - Tabla responsiva priorizando destinatario, asunto, estado con insignia semántica, intentos fallidos, fechas de creación y envío en horario de Santo Domingo y acción «Ver detalle».
+  - Panel de detalle independiente con actualización propia, cierre con `Escape` y retorno de foco, conservación del identificador de correo dentro del detalle, manejo controlado de `404`, descarte de respuestas antiguas y leyenda clara indicando que `Enviado` confirma el transporte del servidor sin garantizar la recepción en el buzón.
+  - Sin reenvío manual, cancelación, filtros remotos ni paginación inexistentes.
+- **Auditoría (`/admin/auditoria`, `AdminAuditView.tsx`, `auditoria.css`):**
+  - Paneles separados para filtros y resultados, explicando brevemente los filtros opcionales, las fechas independientes en días UTC inclusivos y las horas mostradas en horario de Santo Domingo.
+  - Conservación de los tres IDs de trazabilidad (registro, usuario y entidad), despliegue local sin interpretación HTML y presentación textual literal de `valorAnterior` y `valorNuevo` (sin `JSON.parse`/`JSON.stringify` ni recortes), además de la distinción visible entre filtros editados y aplicados.
+- **Revisión transversal (`AccessDeniedView.tsx`, `NotFoundView.tsx` y auditoría de vistas):**
+  - Limpieza de `AccessDeniedView` y `NotFoundView` al diseño de superficies compartido, retirando códigos HTTP (`403`, `404`), `RD-06` y explicaciones internas.
+  - Verificación en todo `src/**/*.tsx` de la ausencia de rutas `/api/...`, códigos `RF-XX`/`RD-XX`, números de bloque, `DTO` y `TimeSpan` en el contenido propio de la interfaz.
+
+### Verificaciones ejecutadas
+
+- **Local (`npm test`, `npm run lint`, `npm run build`, `git diff --check`):** 104 pruebas aprobadas (0 fallos), 0 errores de ESLint, compilación TypeScript + Vite exitosa y diff sin problemas de espacios en blanco.
+- **Verificación real en Chrome contra la API local (`127.0.0.1:5137` vía proxy Vite):**
+  - **Cuenta temporal `Estandar` (registrada por HTTP y activada vía `.eml`, desactivada al finalizar):** `0` enlaces administrativos visibles; `AccessDeniedView` al acceder directamente a `/admin/permisos`; `NotFoundView` en ruta inexistente; cierre de los dos pendientes de UX-03: rechazo real `403` al crear reserva sin permiso conservando sesión/formulario y mostrando «Ir a Mis permisos», y ambos reportes personales (`/reportes`) devolviendo alcance personal vacío (`0`) sin incluir registros ajenos.
+  - **Cuenta `Administrador` inicial:** aprobación real (`Aplicada`) y rechazo real con motivo obligatorio (`Rechazada`) en `/admin/permisos` (mostrando «Crear reservas» y nombres/correos reales junto a los IDs); transiciones reales `Confirmada` y `Finalizada` en `/admin/reservas`; autodesactivación bloqueada, promoción de rol y solicitud de restablecimiento en `/admin/usuarios`; consulta y detalle independiente con `Escape` en `/admin/correos`; filtros, aviso de edición y detalle literal en `/admin/auditoria`.
+  - **Cambio de rol propio con cuenta temporal promovida a `Administrador`:** advertencia explícita en confirmación, actualización inmediata de sesión a `Estándar`, retirada de los 5 enlaces administrativos y presentación de `AccessDeniedView` sin comprometer al Administrador inicial.
+  - **Calidad transversal:** `0` errores de consola, `0` excepciones no controladas, `0` jerga técnica visible y `0` desbordamientos horizontales en escritorio (`1280×800`), móvil (`375×812`) y zoom al 200 % (`640×400`).
+  - Evidencia visual antes/después guardada en [docs/evidencia/ux-04/](evidencia/ux-04/README.md).
+- **Verificación simulada (claramente separada):**
+  - En Chrome mediante intercepción controlada (`CDP Fetch`): respuesta `404` en `GET /api/correos/{id}` verificando el mensaje «El correo solicitado no existe.» en el detalle de correos.
+  - En pruebas unitarias de Node (`npm test`): concurrencia, respuestas tardías, doble envío, errores HTTP y preservación textual de auditoría.
+
+## Balance de la fase UX
+
+- **Etapas completadas:** UX-01 (Validado), UX-02 (Validado), UX-03 (Validado, incluyendo sus dos pendientes reales con cuenta `Estandar` cerrados durante UX-04) y UX-04 (Implementado, pendiente de revisión visual).
+- **Pendientes concretos del frontend:**
+  1. Revisión visual y aprobación de UX-04 (`feature/frontend-ux-admin`) por el usuario antes de su integración en `main`.
+  2. Publicación del PR, merge y etiquetado final únicamente tras dicha revisión.
+- **Pendientes del backend (fuera del alcance de la fase UX):**
+  - **`RF-NEG-01` (cuatro entidades relacionadas de negocio y catálogo/disponibilidad de espacios):** permanece pendiente en el backend; completar el rediseño UX del frontend no certifica este requisito.
+  - Ampliaciones opcionales de proyecciones de lectura en listados (como campos de resolución en solicitudes o nombres embebidos sin consulta adicional) siguen sujetas a futuras decisiones del backend.
+
 ## Próximo paso concreto
 
-1. Publicar el PR de `feature/frontend-ux-workspace` (UX-03 validado) e integrarlo en `main`.
-2. Iniciar **UX-04** (`feature/frontend-ux-admin`) desde `main` actualizado; la etapa UX-04 continúa pendiente.
+1. Revisar visualmente **UX-04** (`feature/frontend-ux-admin`) y su evidencia en [docs/evidencia/ux-04/](evidencia/ux-04/README.md).
+2. Una vez aprobado UX-04, marcar la etapa como **Validado**, abrir el PR correspondiente e integrarlo en `main`.
