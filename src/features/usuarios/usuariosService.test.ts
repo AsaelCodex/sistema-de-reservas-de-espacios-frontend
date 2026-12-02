@@ -3,7 +3,13 @@ import { test } from 'node:test'
 import { obtenerRutasNavegables, resolverRutaAcceso } from '../../app/router.ts'
 import { establecerSesion, getSessionSnapshot, limpiarSesionEnMemoria } from '../auth/sessionStore.ts'
 import { getSessionToken } from '../../shared/api/httpClient.ts'
-import { cambioPermitido, listarUsuarios, mensajeErrorUsuarios, modificarUsuario } from './usuariosService.ts'
+import {
+  avisoResultadoCambioUsuario,
+  cambioPermitido,
+  listarUsuarios,
+  mensajeErrorUsuarios,
+  modificarUsuario,
+} from './usuariosService.ts'
 
 const actor = { id: '0b60f942-23a6-4e55-bacf-08f982e86de0', nombre: 'Administrador',
   correo: 'admin@example.test', rol: 'Administrador', activo: true } as const
@@ -110,4 +116,44 @@ test('400, 403 y 404 informan errores públicos y 401 invalida la sesión', asyn
     }), (error: unknown) => !mensajeErrorUsuarios(error, 'Operación rechazada').includes('Detalle interno'))
     assert.equal(getSessionToken(), status === 401 ? null : 'token-admin')
   }
+})
+
+test('restablecimiento forzado devuelve el mensaje del servidor en éxito con encolado y seguridad aplicada sin encolado', async (t) => {
+  t.after(limpiarSesionEnMemoria)
+  await sesion()
+  const cambio = { tipo: 'contrasena' } as const
+
+  const msgConEncolado = 'Se encoló un correo con el código de restablecimiento.'
+  const resConEncolado = await modificarUsuario(destino, actor.id, cambio, {
+    fetchImpl: async () => json({ id: destino.id, mensaje: msgConEncolado }),
+  })
+  assert.deepEqual(resConEncolado, { id: destino.id, mensaje: msgConEncolado })
+  const avisoConEncolado = avisoResultadoCambioUsuario(destino, cambio, resConEncolado)
+  assert.equal(avisoConEncolado, `${destino.correo}: ${msgConEncolado}`)
+
+  const msgSinEncolado =
+    'El restablecimiento se aplicó, pero no se pudo encolar el correo. El usuario puede solicitar la recuperación de su contraseña.'
+  const resSinEncolado = await modificarUsuario(destino, actor.id, cambio, {
+    fetchImpl: async () => json({ id: destino.id, mensaje: msgSinEncolado }),
+  })
+  assert.deepEqual(resSinEncolado, { id: destino.id, mensaje: msgSinEncolado })
+  const avisoSinEncolado = avisoResultadoCambioUsuario(destino, cambio, resSinEncolado)
+  assert.equal(avisoSinEncolado, `${destino.correo}: ${msgSinEncolado}`)
+  assert.doesNotMatch(avisoSinEncolado, /Se puso en cola/i)
+
+  const msgLiteral = 'Aviso <b>literal</b> sin interpretar HTML'
+  const resLiteral = await modificarUsuario(destino, actor.id, cambio, {
+    fetchImpl: async () => json({ id: destino.id, mensaje: `  ${msgLiteral}  ` }),
+  })
+  assert.equal(resLiteral.mensaje, msgLiteral)
+  assert.equal(
+    avisoResultadoCambioUsuario(destino, cambio, resLiteral),
+    `${destino.correo}: ${msgLiteral}`
+  )
+
+  await assert.rejects(
+    modificarUsuario(destino, actor.id, cambio, {
+      fetchImpl: async () => json({ id: destino.id, mensaje: '   ' }),
+    })
+  )
 })

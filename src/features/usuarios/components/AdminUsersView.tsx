@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/AuthContext.ts'
 import { consultarUsuarioActual, getSessionSnapshot } from '../../auth/sessionStore.ts'
 import { crearOperacionesSesion } from '../../notificaciones/operacionesSesion.ts'
 import {
+  avisoResultadoCambioUsuario,
   cambioPermitido,
   listarUsuarios,
   mensajeErrorUsuarios,
@@ -69,7 +70,7 @@ function describirConsecuenciasCambio(
       : 'La cuenta quedará inactiva, se cerrarán sus sesiones activas y no podrá iniciar sesión hasta que vuelva a activarse.'
   }
 
-  return 'Se cerrarán las sesiones activas de la cuenta y quedará bloqueado el acceso con la contraseña actual hasta que se defina una nueva. Se pondrá en cola un correo con instrucciones y un código de restablecimiento (el envío en cola no garantiza la recepción en el buzón).'
+  return 'Se cerrarán las sesiones activas de la cuenta y quedará bloqueado el acceso con la contraseña actual hasta que se defina una nueva. El servidor intentará poner en cola un correo con el código de restablecimiento; si el encolado falla, la protección sigue vigente y el usuario puede iniciar la recuperación.'
 }
 
 export function AdminUsersView() {
@@ -162,14 +163,10 @@ export function AdminUsersView() {
     actualizar.current?.focus()
     void operaciones.escribir(
       (signal) => modificarUsuario(destino, actorId, cambio, { signal }),
-      () => {
+      (resultado) => {
         bloqueo.current = false
         setGuardando(false)
-        setAviso(
-          cambio.tipo === 'contrasena'
-            ? `Se puso en cola el correo con instrucciones y código de restablecimiento para ${destino.correo}.`
-            : `Se actualizó la cuenta de ${destino.nombre}.`
-        )
+        setAviso(avisoResultadoCambioUsuario(destino, cambio, resultado))
         setListado({ estado: 'cargando' })
         void consultar()
       },
