@@ -147,7 +147,7 @@ evidencia cuando corresponda.
 - Cierre funcional de la primera fase (referencia histórica en `main` `5f1b8fa` /
   PR #17 sobre los 13 bloques originales en `e12059c`, contrastado contra backend
   `5118e18`): documentado como referencia histórica en `docs/cierre-funcional-frontend.md`.
-- Bloque 14 en `feature/frontend-audit` (**Implementado, pendiente de revisión**):
+- Bloque 14 en `feature/frontend-audit` (integrado en `main`, `182e018` / PR #18):
   pantalla administrativa de solo lectura `/admin/auditoria` sobre `GET /api/auditoria`
   (`RF-AUD-07`), con filtros opcionales `usuarioId` (GUID con guiones distinto de cero),
   `entidad` (`Documento`, `SolicitudPermiso`, `Usuario`) y rango inclusivo de días UTC
@@ -155,25 +155,37 @@ evidencia cuando corresponda.
   consulta explícita y actualización manual, distinción entre filtros editados y aplicados,
   tabla accesible con horas en `America/Santo_Domingo`, despliegue local de `valorAnterior`
   y `valorNuevo` como texto plano sin interpretar HTML y trazabilidad de IDs.
+- Fase de experiencia de usuario (`UX-01` a `UX-04`, integrada en `main` `5369b1a` y
+  documentada en `docs/ReservaX_Plan_UX.md`): renovación visual en tema claro institucional,
+  simplificación de textos y mejoras de accesibilidad sin alterar contratos HTTP.
+- Cierre final previo a `v1.0.0` en `feature/cierre-final-frontend`
+  (`docs/cierre-final-frontend.md`): corrección del aviso de restablecimiento forzado
+  (`CF-FE-01`), alineación de `tests/admin-usuarios.browser.mjs` (`CF-FE-02`), resolución
+  controlada de avisos de dependencias (`CF-FE-03`) y regresión integrada contra el backend
+  vigente `0a27b97`.
 
-### Estado del backend (histórico vs. verificado en `5118e18`)
+### Estado del backend (histórico vs. vigente en `0a27b97`)
 
 - **Evidencia histórica inicial (entregas tempranas del servidor):** documentaba
   como implementados control de acceso, administración de usuarios, solicitudes de
   permisos, reservas y cola de correos, y como pendientes documentos, notificaciones,
   reportes, auditoría y `RF-NEG-01` (454 casos aprobados en suites históricas del
   backend, no ejecutadas desde este repositorio).
-- **Estado verificado en el backend vigente (`5118e18`, repositorio hermano `sistema-de-reservas-de-espacios`):**
-  - Ya implementa y expone evaluación climática (`/api/reservas/{id}/evaluacion-climatica`),
-    documentos (`/api/documentos`), notificaciones y preferencia de correo
-    (`/api/notificaciones`, `/api/usuarios/yo/notificaciones-correo`), detalle de
-    correos (`/api/correos/{id}`), reportes agregados (`/api/reportes/*`),
-    restablecimiento forzado con bloqueo y auditoría (`RF-CA-13`) y **consulta de
-    auditoría (`GET /api/auditoria`, `RF-AUD-07`, reservada a `Administrador`)**.
-  - Sigue pendiente en el backend: completar las cuatro entidades relacionadas del
-    módulo de negocio (`RF-NEG-01`; actualmente solo persiste `Reservas` con
-    `Espacio` textual), catálogo/disponibilidad de espacios y ampliar proyecciones
-    de listados de solicitudes/reservas si se requieren campos adicionales.
+- **Referencia histórica de primera fase (`5118e18`, contraste previo al cierre):**
+  ya exponía evaluación climática, documentos, notificaciones, preferencia de correo,
+  detalle de correos, reportes agregados, restablecimiento forzado y consulta de
+  auditoría (`GET /api/auditoria`), mientras `RF-NEG-01` figuraba aún pendiente.
+- **Estado vigente verificado en el cierre del backend (`0a27b97`, repositorio hermano `sistema-de-reservas-de-espacios`):**
+  - Incorpora `CoreHost` independiente (`RD-03`), las cuatro entidades relacionadas del
+    módulo de negocio (`RF-NEG-01`: `Reserva`, `Espacio`, `TipoEspacio` y `Ubicacion`,
+    conservando `espacio` como texto en el contrato HTTP de `POST /api/reservas`),
+    restablecimiento forzado con transacción de seguridad independiente del encolado
+    (`RF-CA-13` / `CF-BE-03`), validaciones obligatorias y medianoche explícita en
+    reservas (`CF-BE-04`), saneamiento HTTP y de logs (`CF-BE-05`), preservación de
+    fecha civil ante desfase horario (`CF-BE-06`) y recepción externa verificada en Gmail.
+  - Permanece fuera del contrato HTTP actual (ampliación opcional): endpoints de catálogo
+    o disponibilidad pública de espacios y ampliación de proyecciones de lectura en
+    listados de solicitudes/reservas si se requieren campos adicionales.
 
 La cola de correos no equivale a una bandeja de notificaciones.
 Las métricas de pruebas mencionadas en documentos previos son evidencia histórica
@@ -341,9 +353,9 @@ no renombrarlos sin un adaptador explícito y comprobado.
     horario ya inició, está fuera del horizonte o la cobertura horaria es incompleta, y
     `502`/`503`/`504` ante indisponibilidad o error del proveedor climático (conservando la
     sanitización global de `5xx` en el cliente).
-  - `GET /api/auditoria` (`RF-AUD-07`, reservado a `Administrador`, filtros opcionales `usuarioId`, `entidad` en `{ Documento, SolicitudPermiso, Usuario }`, `desde` y `hasta` en `YYYY-MM-DD`, días UTC inclusivos): devuelve `200` con arreglo de `{ id, usuarioId, accion, tipoEntidad, entidadId, fechaUtc, valorAnterior, valorNuevo }` ordenado por `fechaUtc` descendente y `id` ascendente (`400` con `{ mensaje }` ante filtro inválido, `401` sin sesión, `403` para Estándar). Cubierto por el Bloque 14 (`feature/frontend-audit`, pendiente de revisión).
-- **Pendiente de decisión / ampliación en backend:**
-  - Modelo persistido de cuatro entidades relacionadas del negocio (`RF-NEG-01`) y catálogo/disponibilidad de espacios.
+  - `GET /api/auditoria` (`RF-AUD-07`, reservado a `Administrador`, filtros opcionales `usuarioId`, `entidad` en `{ Documento, SolicitudPermiso, Usuario }`, `desde` y `hasta` en `YYYY-MM-DD`, días UTC inclusivos): devuelve `200` con arreglo de `{ id, usuarioId, accion, tipoEntidad, entidadId, fechaUtc, valorAnterior, valorNuevo }` ordenado por `fechaUtc` descendente y `id` ascendente (`400` con `{ mensaje }` ante filtro inválido, `401` sin sesión, `403` para Estándar). Integrado en `main` (`/admin/auditoria`, Bloque 14).
+- **Ampliaciones opcionales fuera del contrato HTTP vigente:**
+  - Endpoints de catálogo o disponibilidad pública de espacios (`RF-NEG-01` ya persiste las cuatro entidades relacionadas en el backend `0a27b97`, conservando `espacio` como texto en `POST /api/reservas`).
   - Ampliación opcional de proyecciones de lectura en listados de solicitudes (`motivoRechazo`, `aprobadorId`, `resueltaEn`), identidad (permisos efectivos) y listado global de reservas (nombre/correo del propietario).
 
 ## 7. Conexión, sesión y seguridad
@@ -433,10 +445,12 @@ No agregar restricciones nuevas, como prohibir fechas pasadas, sin requisito.
 
 ## 9. Limitaciones detectadas que el frontend no debe ocultar
 
-- RF-CA-13: el backend revisado para el Bloque 11 marca el restablecimiento
-  pendiente, bloquea el acceso con la credencial anterior, revoca las sesiones,
-  encola el código y registra auditoría. El resultado de la pantalla informa
-  que el correo se puso en cola.
+- RF-CA-13: en el backend `0a27b97`, el restablecimiento forzado confirma primero
+  la transacción de seguridad (bloqueo de la credencial anterior, revocación de
+  sesiones, invalidación de códigos previos y auditoría) y ejecuta después el
+  encolado del correo en una transacción independiente. La API devuelve HTTP 200
+  con `{ id, mensaje }` diferenciando ambos resultados; la pantalla `/admin/usuarios`
+  presenta `mensaje` como texto plano sin deducir el encolado a partir del código HTTP.
 - El listado de solicitudes revisado no devuelve motivo de rechazo,
   resolutor ni fecha de resolución. Solicitar ampliación si la pantalla
   necesita esos datos; no inventarlos ni mostrarlos como vacíos definitivos.
@@ -513,12 +527,14 @@ Cada entrega informa:
 
 ## 13. Estado y siguiente etapa
 
-La primera fase funcional de los 13 bloques del alcance original está integrada
-en `main` (`5f1b8fa`, PR #17) y su cierre figura como referencia histórica en
-`docs/cierre-funcional-frontend.md`. El Bloque 14 (`feature/frontend-audit`)
-implementa la consulta administrativa de auditoría (`GET /api/auditoria`,
-`RF-AUD-07`) y queda en estado **Implementado, pendiente de revisión**; `RF-NEG-01`
-permanece como pendiente del backend. Las siguientes etapas son: (1) revisar e
-integrar el Bloque 14, y (2) la fase de rediseño visual y simplificación de textos
-de experiencia de usuario. No mezclar rediseños con cambios de contrato ni ampliar
-el backend sin encargo explícito.
+La primera fase funcional de los 13 bloques (referencia histórica en
+`docs/cierre-funcional-frontend.md`), el Bloque 14 (`/admin/auditoria`,
+`RF-AUD-07`) y la fase completa de experiencia de usuario (`UX-01` a `UX-04`,
+`docs/ReservaX_Plan_UX.md`) están integrados en `main` (`5369b1a`). El cierre
+final previo a `v1.0.0` (`feature/cierre-final-frontend`,
+`docs/cierre-final-frontend.md`) incorpora la corrección de `RF-CA-13`
+(`CF-FE-01`), la actualización del script de navegador (`CF-FE-02`) y la
+regresión integral contrastada contra el cierre del backend en `main`
+(`0a27b97`, que ya persiste las cuatro entidades de `RF-NEG-01` manteniendo
+`espacio` como texto en el contrato HTTP). Siguiente paso: revisión manual,
+PR y etiquetado de `v1.0.0`.

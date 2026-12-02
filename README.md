@@ -52,7 +52,7 @@ Notas de conexión comprobadas:
 | Comando | Descripción |
 | --- | --- |
 | `npm run dev` | Inicia el servidor de desarrollo de Vite (`http://localhost:5173`). |
-| `npm test` | Ejecuta las pruebas automatizadas con `node --test` (97 pruebas en 7 suites). |
+| `npm test` | Ejecuta las pruebas automatizadas con `node --test` (105 pruebas en 7 suites). |
 | `npm run lint` | Ejecuta ESLint sobre todo el repositorio. |
 | `npm run build` | Verifica tipos con `tsc -b` y genera el bundle de producción con `vite build`. |
 | `npm run preview` | Sirve localmente el bundle compilado en `dist/`. |
@@ -61,7 +61,7 @@ Notas de conexión comprobadas:
 
 ## Ejecución conjunta con el backend
 
-Comprobado contra el backend en el repositorio hermano `sistema-de-reservas-de-espacios` (commit de referencia `5118e18`):
+Comprobado contra el backend en el repositorio hermano `sistema-de-reservas-de-espacios` (cierre final en `main` `0a27b97`; primera fase histórica en `5118e18`):
 
 1. **Levantar SQL Server y la API en Docker** desde el repositorio del backend (configurando `.env` a partir de su `.env.example` y definiendo `APP_PUBLIC_BASE_URL=http://localhost:5173` para que los correos de activación apunten a la pantalla de React):
 
@@ -95,4 +95,6 @@ El repositorio incluye dos scripts reproducibles contra Vite (`127.0.0.1:5173`),
 * [AGENTS.md](AGENTS.md) — Guía operativa, arquitectura y reglas de trabajo del frontend.
 * [docs/contrato-api-frontend.md](docs/contrato-api-frontend.md) — Contrato HTTP consolidado con la API vigente.
 * [docs/ReservaX_Plan_Frontend.md](docs/ReservaX_Plan_Frontend.md) — Plan por bloques y registro histórico de entregas.
-* [docs/cierre-funcional-frontend.md](docs/cierre-funcional-frontend.md) — Informe de cierre funcional de la primera fase, matriz de los 13 bloques, contraste de requisitos y regresión integrada.
+* [docs/cierre-funcional-frontend.md](docs/cierre-funcional-frontend.md) — Informe histórico de cierre funcional de la primera fase (13 bloques originales).
+* [docs/ReservaX_Plan_UX.md](docs/ReservaX_Plan_UX.md) — Plan y evidencia de la fase de experiencia de usuario (UX-01 a UX-04).
+* [docs/cierre-final-frontend.md](docs/cierre-final-frontend.md) — Informe de cierre final previo a `v1.0.0`, matriz de requisitos, hallazgos `CF-FE-XX` y veredicto.
