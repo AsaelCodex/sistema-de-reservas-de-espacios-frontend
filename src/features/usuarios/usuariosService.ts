@@ -12,6 +12,7 @@ export type CambioUsuario =
   | { tipo: 'rol'; rol: RolAdministrable }
   | { tipo: 'estado'; activo: boolean }
   | { tipo: 'contrasena' }
+export type ResultadoCambioUsuario = { id: string; mensaje: string }
 
 const ruta = '/api/usuarios'
 const guid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -39,7 +40,7 @@ export async function listarUsuarios(opciones: Opciones = {}): Promise<UsuarioAd
 
 export async function modificarUsuario(
   usuario: UsuarioAdministrado, actorId: string, cambio: CambioUsuario, opciones: Opciones = {},
-): Promise<void> {
+): Promise<ResultadoCambioUsuario> {
   const { id } = usuario
   if (!guid.test(id) || !cambioPermitido(usuario, actorId, cambio)) {
     throw new Error('El cambio solicitado no está disponible.')
@@ -75,6 +76,7 @@ export async function modificarUsuario(
       (cambio.tipo === 'rol' && respuesta.rol !== cambio.rol) ||
       (cambio.tipo === 'estado' && respuesta.activo !== cambio.activo)
     ) throw respuestaInvalida()
+    return { id: respuesta.id, mensaje: respuesta.mensaje.trim() }
   } catch (error) {
     if (error instanceof ApiError && [400, 401, 403, 404].includes(error.status ?? 0)) {
       verificarIdentidad = false
@@ -83,6 +85,17 @@ export async function modificarUsuario(
   } finally {
     if (verificarIdentidad) await sincronizarIdentidad()
   }
+}
+
+export function avisoResultadoCambioUsuario(
+  destino: Pick<UsuarioAdministrado, 'nombre' | 'correo'>,
+  cambio: CambioUsuario,
+  resultado: ResultadoCambioUsuario,
+): string {
+  if (cambio.tipo === 'contrasena') {
+    return `${destino.correo}: ${resultado.mensaje}`
+  }
+  return `Se actualizó la cuenta de ${destino.nombre}.`
 }
 
 export function mensajeErrorUsuarios(error: unknown, alternativa: string) {
